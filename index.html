@@ -782,7 +782,7 @@ function renderHeroStrip() {
       <div class="hero-sport__val">${d.sessions}<span class="hero-sport__unit">séance${d.sessions > 1 ? 's' : ''}</span></div>
       <div class="hero-sport__meta">${TS.formatHours(d.dur)}</div></button>`;
     const pace = (d.dur && d.dist) ? TS.calcPace(d.dur, d.dist, s) : '';
-    const km = (d.dist || 0).toFixed(d.dist >= 10 || !d.dist ? 0 : 1).replace('.', ',');
+    const km = (d.dist || 0).toFixed(d.dist ? 1 : 0).replace('.', ',');
     return `<button type="button" class="hero-sport hero-sport--${s}" onclick="goToSport('${s}')" aria-label="${sp.label} : ${km} km, ${n}, voir le détail">
       <div class="hero-sport__sport">${sp.label}</div>
       <div class="hero-sport__val">${km}<span class="hero-sport__unit">km</span></div>

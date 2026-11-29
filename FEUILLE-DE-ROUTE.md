@@ -158,6 +158,7 @@ Les cases cochées passent dans « Fait » en bas de page.
 
 | Date | PR | Quoi |
 |---|---|---|
+| 29/11/2026 | #110 | **Dashboard : kilomètres de la semaine à une décimale.** Les tuiles de la semaine arrondissaient à l'entier au-dessus de 10 km (15,61 km → 16) ; elles montrent maintenant une décimale (15,6). Rappel de suivi reporté à mardi 1er/12 à 17 h |
 | 28/11/2026 | #109 | **Plus de message « Gardé sur ce téléphone · envoi… ».** L'envoi au cloud se fait toujours, mais sans pastille : les gens n'attendent plus la fin. Les autres messages restent (Enregistré, hors connexion, erreur, chargement) |
 | 25/11/2026 | #108 | **Recherche d'aliments : noms et marques de retour.** La nouvelle recherche d'Open Food Facts donnait des noms trop courts (« Andros ») et des marques précédées d'un code (« xx:andros ») ; l'appli prend maintenant le nom et la marque de la fiche complète du produit, retire le code devant la marque et ajoute le poids du paquet (« Compote · Andros · 800g ») pour distinguer les produits |
 | 25/11/2026 | #107 | **Recherche d'aliments : vraie cause trouvée.** La nouvelle recherche d'Open Food Facts ne donne plus les valeurs nutritionnelles (champ vide) ; l'appli recevait des produits sans valeurs et les masquait tous, d'où « rien ». Maintenant l'appli lit les valeurs produit par produit (par code-barres, 12 au plus) quand elles manquent. Le serveur Cloudflare marchait bien. À savoir : l'ancienne recherche d'Open Food Facts renvoyait aussi une erreur 503 ce jour-là |

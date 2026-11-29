@@ -2060,6 +2060,16 @@ async function main() {
     assert(/moins d’hydratation/.test(forme.head) && /effort ressenti 4,0 points plus élevé/.test(forme.head) && forme.groups.join() === '4,0/10,8,0/10', 'Forme, effort ressenti : ' + JSON.stringify(forme));
   });
 
+  await test('Dashboard : les kilomètres de la semaine ont une décimale (15,61 km → 15,6, pas 16)', async () => {
+    const data = sampleData();
+    data.sessions = data.sessions.filter(x => x.sport !== 'run' || x.date < day(-8));
+    data.sessions.push({ id: 'km1', date: day(0), sport: 'run', duration: 1.5, distance: 15.61, rpe: 5 });
+    const v = await newUser({ data });
+    await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(900);
+    const run = await v.page.evaluate(() => document.querySelector('#heroStrip .hero-sport--run .hero-sport__val').textContent);
+    assert(/^15,6/.test(run), 'tuile course : ' + run);
+  });
+
   await test('Dashboard simplifié : bandeau course, tuiles de la semaine, graphique à onglets, poids dans Profil', async () => {
     const data = sampleData();
     data.sessions.push({ id: 'mu1', date: day(0), sport: 'muscu', duration: 1, rpe: 7, exercises: [{ name: 'Squat', group: 'Jambes', sets: 4, reps: 8, kg: 60 }] });
