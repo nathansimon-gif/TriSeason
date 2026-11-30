@@ -3366,7 +3366,7 @@ async function main() {
     const names = await v.page.$$eval('.off-item', els => els.map(e => e.textContent));
     assert(!v.errors.length, v.errors[0]);
     await v.ctx.close();
-    assert(names.length === 2 && /Compote pomme nature/.test(names[0]) && /Andros/.test(names[0]) && /800g/.test(names[0]) && !/xx:/.test(names.join()) && /Compote poire/.test(names[1]), 'produits affichés : ' + JSON.stringify(names));
+    assert(names.length === 2 && /Compote pomme nature – Andros, Andros SAS – 800g/.test(names[0]) && !/xx:/.test(names.join()) && /Compote poire/.test(names[1]), 'produits affichés : ' + JSON.stringify(names));
     assert(asked.filter(u => /api\/v2\/product/.test(u)).length === 3, 'lectures par code-barres : ' + asked.join(' | '));
   });
 
