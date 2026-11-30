@@ -142,6 +142,8 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   le serveur). Le serveur ORKA (`tools/server/worker.js`, Cloudflare KV `NOTIF`, Cron toutes les 15 min) ne reçoit **jamais** de séance
   ni de repas : seulement `pid` (aléatoire), adresse de notification, fuseau, heures, `plans` (date → nombre de séances prévues,
   `pushFacts`) et `mealDay` (dernier jour avec un repas). Messages chiffrés (aes128gcm, RFC 8291) + VAPID, sans donnée de santé.
+  **Pendant les tests la carte est cachée à tout le monde** : 5 appuis rapides sur le mot « Apparence » (Profil → Paramètres) l'affichent ou la
+  masquent sur le compte (`data.profile.beta_rappels`, `rappelsAllowed` dans profile.html) ; à retirer quand les rappels sont ouverts à tous.
   Heures par défaut : séances 8 h, repas 21 h ; un rappel manqué reste envoyable 3 h. Clés d'envoi fabriquées par
   `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
   README du serveur. Politique de confidentialité : section « Rappels sur ton téléphone ». À venir (deuxième étape) : J-7 des

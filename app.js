@@ -399,7 +399,8 @@ function markActiveToday(uid) {
 // synchronisation : sinon un nouveau compte « hériterait » des données de la
 // personne précédente (et les enverrait dans son propre cloud).
 const OWNER_KEY = 'triseason_owner';
-const LOCAL_USER_KEYS = [DB_KEY, OWNER_KEY, 'triseason_active_day', UNSENT_KEY];
+// (les deux clés « triseason_push… » sont les réglages des rappels : listées ici car cette liste sert déjà pendant le chargement)
+const LOCAL_USER_KEYS = [DB_KEY, OWNER_KEY, 'triseason_active_day', UNSENT_KEY, 'triseason_push', 'triseason_push_sent'];
 
 function clearLocalUserData() {
   LOCAL_USER_KEYS.forEach(k => { try { localStorage.removeItem(k); } catch {} });
@@ -4564,7 +4565,6 @@ function gearStats(data = getData(), today = localDateStr()) {
 // cet appareil, retirés à la déconnexion (le serveur oublie aussi l'appareil).
 const PUSH_KEY = 'triseason_push';            // { on, pid, ep, seances: { on, h }, repas: { on, h } }
 const PUSH_SENT_KEY = 'triseason_push_sent';  // dernier état envoyé au serveur : { hash, day }
-LOCAL_USER_KEYS.push(PUSH_KEY, PUSH_SENT_KEY);
 const PUSH_DEFAULTS = { on: false, pid: '', ep: '', seances: { on: true, h: 8 }, repas: { on: true, h: 21 } };
 
 function pushPrefs() {

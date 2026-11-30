@@ -940,7 +940,14 @@ async function main() {
       calls.push({ path: u.pathname, body: r.request().postData() ? JSON.parse(r.request().postData()) : null });
       r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(u.pathname === '/push/key' ? { key: 'AQAB' } : { ok: true }) });
     });
-    await v.page.goto(`${BASE}/profile.html#rappels`); await v.page.waitForTimeout(800);
+    await v.page.goto(`${BASE}/profile.html#parametres`); await v.page.waitForTimeout(800);
+    // Pendant les tests, la carte est cachée à tout le monde : 5 appuis rapides sur « Apparence » l'affichent sur le compte
+    const hiddenAtStart = await v.page.evaluate(() => document.getElementById('rappels').hidden);
+    for (let i = 0; i < 4; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
+    const hiddenAfter4 = await v.page.evaluate(() => document.getElementById('rappels').hidden);
+    await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } }); await v.page.waitForTimeout(300);
+    const flag = await v.page.evaluate(() => (TS.getData().profile || {}).beta_rappels);
+    assert(hiddenAtStart && hiddenAfter4 && flag === true, `carte cachée au départ (${hiddenAtStart}), après 4 appuis (${hiddenAfter4}), compte bêta : ${flag}`);
     const card = await v.page.evaluate(() => { const c = document.getElementById('rappels');
       return { hidden: c.hidden, text: c.textContent.replace(/\s+/g, ' '), saved: localStorage.getItem('triseason_push'), overflow: document.documentElement.scrollWidth - innerWidth }; });
     assert(!card.hidden && /Activer les rappels/.test(card.text) && /Rien n’est envoyé tant que tu ne les actives pas/.test(card.text), 'carte : ' + card.text.slice(0, 160));
@@ -967,9 +974,21 @@ async function main() {
     await v.page.click('text=Désactiver les rappels'); await v.page.waitForSelector('text=Activer les rappels', { timeout: 5000 });
     const end = await v.page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem('triseason_push')), unsub: window.__unsub }));
     assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === subc.body.pid) && end.saved.on === false && !end.saved.pid && end.unsub === 1, 'désactivation : ' + JSON.stringify(end));
+    for (let i = 0; i < 5; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
+    await v.page.waitForTimeout(300);
+    const hiddenAgain = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, flag: (TS.getData().profile || {}).beta_rappels }));
+    assert(hiddenAgain.hidden && hiddenAgain.flag === false, 'masquée de nouveau : ' + JSON.stringify(hiddenAgain));
     assert(!v.errors.length, v.errors[0]);
     assert(card.overflow <= 0, 'défilement horizontal : ' + card.overflow);
     await v.ctx.close();
+  });
+
+  await test('Rappels : une carte cachée le reste pour un autre compte, même si la page est ouverte avec #rappels', async () => {
+    const v = await newUser();
+    await v.page.goto(`${BASE}/profile.html#rappels`); await v.page.waitForTimeout(800);
+    const r = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, visible: document.getElementById('rappels').offsetParent !== null }));
+    await v.ctx.close();
+    assert(r.hidden && !r.visible, 'carte visible sans le geste : ' + JSON.stringify(r));
   });
 
   await test('Rappels : la déconnexion prévient le serveur et efface les réglages de l’appareil', async () => {

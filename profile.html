@@ -626,7 +626,7 @@ async function stravaDisconnectAsk() {
   TS.toast(del ? 'Strava déconnecté, séances Strava supprimées' : 'Strava déconnecté, tes séances sont gardées');
 }
 
-window.addEventListener('triseason:update', () => { if (!stravaBusy) renderStrava(); renderBadges(); renderMonthList(); renderWeightCard(); renderHealthOption(); renderCycleOption(); renderGear(); });
+window.addEventListener('triseason:update', () => { if (!rappelsBusy && rappelsAllowed() === document.getElementById('rappels').hidden) renderRappels(); if (!stravaBusy) renderStrava(); renderBadges(); renderMonthList(); renderWeightCard(); renderHealthOption(); renderCycleOption(); renderGear(); });
 
 // ── Rappels (notifications sur ce téléphone) ─────────────────────────────────
 let rappelsBusy = '';
@@ -635,9 +635,13 @@ function rappelsHours(from, to, cur) {
   for (let h = from; h <= to; h++) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} h</option>`;
   return o;
 }
+// Pendant les tests, la carte n'est visible que pour les comptes « bêta » : 5 appuis rapides sur le mot
+// « Apparence » l'affichent (ou la masquent) sur le compte, donc aussi sur ses autres appareils.
+// Une carte déjà activée sur cet appareil reste visible pour pouvoir être désactivée.
+function rappelsAllowed() { return ((TS.getData().profile || {}).beta_rappels === true) || TS.pushPrefs().on; }
 function renderRappels() {
   const card = document.getElementById('rappels');
-  if (!TS.SERVER_URL) { card.hidden = true; return; }
+  if (!TS.SERVER_URL || !rappelsAllowed()) { card.hidden = true; return; }
   card.hidden = false;
   const body = document.getElementById('rappelsBody');
   const p = TS.pushPrefs();
@@ -671,6 +675,19 @@ function renderRappels() {
       <button class="btn btn--ghost btn--sm" onclick="rappelsDisable()" ${rappelsBusy ? 'disabled' : ''}>Désactiver les rappels</button>
     </div>`;
 }
+let rappelsTaps = [];
+document.addEventListener('click', e => {
+  if (!e.target.closest('#apparence .section-card__title') || e.target.closest('.tip-icon')) return;
+  const now = Date.now();
+  rappelsTaps = rappelsTaps.filter(t => now - t < 3000); rappelsTaps.push(now);
+  if (rappelsTaps.length < 5) return;
+  rappelsTaps = [];
+  const d = TS.getData(); d.profile = d.profile || {};
+  d.profile.beta_rappels = !d.profile.beta_rappels;
+  TS.saveData(d);
+  TS.toast(d.profile.beta_rappels ? 'Rappels (bêta) affichés' : 'Rappels (bêta) masqués');
+  renderRappels();
+});
 async function rappelsEnable() {
   rappelsBusy = 'Activation…'; renderRappels();
   try { await TS.pushEnable(); TS.toast('Rappels activés sur ce téléphone', 'success'); }
