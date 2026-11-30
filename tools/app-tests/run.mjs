@@ -198,6 +198,14 @@ async function main() {
     assert(!others.length, 'contacté : ' + others.join(', '));
   });
 
+  await test('Appli installée sur iPhone : barre d’état « default » (pas « black-translucent », qui rend le haut flou depuis iOS 26.1)', async () => {
+    for (const p of PAGES) {
+      const html = readFileSync(join(ROOT, p + '.html'), 'utf8');
+      assert(/apple-mobile-web-app-status-bar-style" content="default"/.test(html) && !/black-translucent/.test(html), p + '.html : style de la barre d’état');
+      assert(/<meta name="theme-color" content="#0d1016">/.test(html), p + '.html : couleur de la barre (theme-color)');
+    }
+  });
+
   await test('Appli installée : adresses relatives (le site est dans un sous-dossier)', async () => {
     const m = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
     const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8');
@@ -2657,6 +2665,8 @@ async function main() {
     const m0 = day(0).slice(0, 7);
     const back = n => { const d = new Date(m0 + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
     [1, 2, 3].forEach(n => data.sessions.push({ id: 'old' + n, date: back(n) + '-15', sport: 'run', duration: 1, distance: 10 }));
+    // une séance aujourd'hui : le 1er du mois, le mois en cours n'aurait sinon aucune séance (les données de test sont toutes dans le passé)
+    data.sessions.push({ id: 'aujourdhui', date: day(0), sport: 'run', duration: 0.75, distance: 8 });
     const v = await newUser({ data, ctxOpts: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } });
     await v.page.goto(`${BASE}/profile.html`); await v.page.waitForTimeout(800);
     const rowsOf = () => v.page.evaluate(() => [...document.querySelectorAll('#monthList .month-row')].map(b => b.textContent.replace(/\s+/g, ' ').trim()));
