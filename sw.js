@@ -1,5 +1,5 @@
 // ORKA — Service Worker
-const CACHE = 'triseason-v28';   // préfixe « triseason » gardé (nom interne)
+const CACHE = 'triseason-v29';   // préfixe « triseason » gardé (nom interne)
 // Adresses relatives au service worker : le site est servi dans un sous-dossier
 // (nathansimon-gif.github.io/TriSeason/), un « / » au début viserait la racine.
 const ASSETS = [
@@ -40,4 +40,27 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request))
   );
+});
+
+// ── Rappels (notifications) ──────────────────────────────────────────────────
+// Le serveur ORKA envoie un message chiffré { title, body, url, tag } : aucune
+// donnée de santé dedans, seulement un rappel court (« Pense à noter tes repas »).
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  e.waitUntil(self.registration.showNotification(d.title || 'ORKA', {
+    body: d.body || 'Un rappel ORKA t’attend.',
+    tag: d.tag || 'orka',
+    icon: './icon-192.png',
+    data: { url: d.url || './index.html' },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './index.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    return open && 'navigate' in open ? open.navigate(url).then(c => c && c.focus()) : self.clients.openWindow(url);
+  }));
 });

@@ -134,7 +134,18 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   plus par synchro (limite Strava 100 requêtes / 15 min pour toute l'appli).
 - `tools/server/` : petit serveur Cloudflare Workers (gratuit) qui garde la clé
   secrète Strava (échange et renouvellement des jetons, déconnexion) et relaie
-  la recherche Open Food Facts. N'enregistre rien. Mise en place : son README.
+  la recherche Open Food Facts, et envoie les rappels (notifications). N'enregistre ni séance ni repas. Mise en place : son README.
+- **Rappels (notifications)**, facultatifs et **désactivés au départ** : `pushPrefs` / `pushEnable` / `pushDisable` /
+  `pushSetPrefs` / `pushSyncState` / `pushTest` / `pushStop` (app.js), carte « Rappels » de Profil → Paramètres (`#rappels`,
+  `renderRappels`), `push` et `notificationclick` dans `sw.js`. Réglages de l'appareil dans `localStorage.triseason_push`
+  (`{on, pid, ep, seances: {on, h}, repas: {on, h}}`, effacés à la déconnexion et au changement de compte, `pushStop` prévient
+  le serveur). Le serveur ORKA (`tools/server/worker.js`, Cloudflare KV `NOTIF`, Cron toutes les 15 min) ne reçoit **jamais** de séance
+  ni de repas : seulement `pid` (aléatoire), adresse de notification, fuseau, heures, `plans` (date → nombre de séances prévues,
+  `pushFacts`) et `mealDay` (dernier jour avec un repas). Messages chiffrés (aes128gcm, RFC 8291) + VAPID, sans donnée de santé.
+  Heures par défaut : séances 8 h, repas 21 h ; un rappel manqué reste envoyable 3 h. Clés d'envoi fabriquées par
+  `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
+  README du serveur. Politique de confidentialité : section « Rappels sur ton téléphone ». À venir (deuxième étape) : J-7 des
+  courses (8 h), ressenti (J+1 de la 5e séance sans ressenti), équipement (au moment venu), résumé du mois (8 h le 1er), espace pro.
 - `auth-guard.js` : connexion Firebase, redirige vers `login.html` si personne
   n'est connecté. Pendant la vérification, `html.ts-boot` cache la page et un
   écran de démarrage (`#tsSplash`, visible après ~0,3 s) s'affiche.
@@ -319,8 +330,9 @@ le dire dans `confidentialite.html` et sans accord explicite.
   (gstatic.com) restent externes. Exception voulue : la recherche de produits
   (Nutrition) appelle Open Food Facts, uniquement quand l'utilisateur cherche,
   avec seulement le texte tapé ou le code-barres (écrit dans `confidentialite.html`).
-  Même chose pour Strava (api.strava.com, seulement si l'utilisateur l'a connecté)
-  et le serveur TriSeason sur Cloudflare.
+  Même chose pour Strava (api.strava.com, seulement si l'utilisateur l'a connecté),
+  le serveur TriSeason sur Cloudflare, et les rappels (seulement si la personne les active : messages chiffrés
+  transmis par Apple, Google ou Mozilla).
 
 ## Rapport hebdomadaire
 

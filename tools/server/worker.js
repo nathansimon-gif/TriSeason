@@ -4,13 +4,23 @@
 // code d'autorisation contre des jetons, les renouvelle et retire l'accès.
 // Il relaie aussi la recherche d'aliments Open Food Facts (leur nouvelle
 // recherche n'accepte pas les appels directs depuis un navigateur).
-// Il n'enregistre rien et ne lit aucune séance.
+// Il envoie aussi les rappels facultatifs (notifications sur le téléphone) :
+// il garde, par appareil, un identifiant aléatoire, l'adresse de notification
+// donnée par le téléphone, les heures choisies et deux faits sans contenu
+// (dates des séances prévues, dernier jour où un repas a été noté).
+// Il ne lit aucune séance ni aucun repas.
 //
 // Réglages (Cloudflare → le Worker → Paramètres → Variables et secrets) :
 //   STRAVA_CLIENT_ID      texte  : l'ID client de l'appli Strava
 //   STRAVA_CLIENT_SECRET  secret : le secret client (jamais ailleurs)
 //   ALLOWED_ORIGIN        texte  : l'adresse du site, ex. https://nathansimon-gif.github.io
 //                                  (plusieurs possibles, séparées par des virgules)
+// Rappels (voir README, « Rappels sur le téléphone ») :
+//   NOTIF                 espace de stockage KV relié au Worker (Paramètres → Liaisons)
+//   VAPID_PUBLIC_KEY      texte  : clé publique d'envoi (page cles-rappels.html)
+//   VAPID_PRIVATE_KEY     secret : clé privée d'envoi (jamais ailleurs)
+//   VAPID_SUBJECT         texte  : mailto:tri.season.tracker@gmail.com
+//   + un déclencheur Cron « */15 * * * * » (Paramètres → Déclencheurs)
 
 const OFF_FIELDS = 'code,product_name,product_name_fr,brands,nutriments,serving_quantity';
 
@@ -38,8 +48,17 @@ export default {
       if (request.method === 'GET' && path === '/off/search') {
         return json(await offSearch(new URL(request.url).searchParams.get('q') || ''));
       }
+      if (request.method === 'GET' && path === '/push/key') {
+        if (!pushReady(env)) return json({ error: 'Les rappels ne sont pas encore disponibles.', code: 'push_off' }, 503);
+        return json({ key: env.VAPID_PUBLIC_KEY });
+      }
       if (request.method !== 'POST') return json({ error: 'Adresse inconnue.' }, 404);
       const body = await request.json().catch(() => ({}));
+
+      if (path.startsWith('/push/')) {
+        const r = await pushRoute(path, body, env);
+        return json(r.body, r.status);
+      }
 
       if (path === '/strava/token' || path === '/strava/refresh') {
         if (!env.STRAVA_CLIENT_ID || !env.STRAVA_CLIENT_SECRET) return json({ error: 'Serveur ORKA pas encore configuré (clés Strava).' }, 500);
@@ -81,6 +100,11 @@ export default {
     } catch (err) {
       return json({ error: 'Erreur du serveur ORKA.' }, 500);
     }
+  },
+
+  // Déclencheur Cron (toutes les 15 minutes) : envoie les rappels qui sont dus.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env));
   },
 };
 
@@ -127,4 +151,221 @@ async function fetchWithTimeout(url, ms) {
   try {
     return await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'ORKA/1.0 (tri.season.tracker@gmail.com)' } });
   } finally { clearTimeout(timer); }
+}
+
+
+// ── Rappels sur le téléphone (notifications Web Push) ───────────────────────
+// L'appli enregistre ici, pour un appareil (identifiant aléatoire « pid »), son
+// adresse de notification, ses réglages et deux faits sans contenu : combien de
+// séances sont prévues chaque jour, et le dernier jour où un repas a été noté.
+// Toutes les 15 minutes, le Cron envoie les rappels dus. Le message est chiffré :
+// Apple, Google ou Mozilla le transmettent sans pouvoir le lire.
+
+const PUSH_RECORD_DAYS = 60;   // fiche effacée après 60 jours sans nouvelle de l'appli
+const PUSH_WINDOW_H = 3;       // un rappel manqué reste envoyable 3 h après son heure
+const PID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// Seuls les services de notification des navigateurs sont acceptés comme destination.
+const PUSH_HOST_RE = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+
+const b64u = {
+  enc(bytes) {
+    let s = '';
+    new Uint8Array(bytes).forEach(b => { s += String.fromCharCode(b); });
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  },
+  dec(str) {
+    str = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    return Uint8Array.from(atob(str), c => c.charCodeAt(0));
+  },
+};
+const concatBytes = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  parts.forEach(p => { out.set(p, o); o += p.length; });
+  return out;
+};
+
+export function pushReady(env) { return !!(env.NOTIF && env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY); }
+
+function clampInt(v, lo, hi, dflt) {
+  v = Math.round(Number(v));
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+}
+function cleanPrefs(p) {
+  p = p || {};
+  const one = (v, dflt, lo, hi) => ({ on: !!(v && v.on), h: clampInt(v && v.h, lo, hi, dflt) });
+  return { seances: one(p.seances, 8, 4, 12), repas: one(p.repas, 21, 16, 23) };
+}
+function cleanPlans(p) {
+  const out = {};
+  Object.entries(p && typeof p === 'object' ? p : {}).slice(0, 40).forEach(([d, n]) => {
+    if (DATE_RE.test(d)) out[d] = clampInt(n, 0, 9, 0);
+  });
+  return out;
+}
+function cleanTz(tz) {
+  try { new Intl.DateTimeFormat('fr-FR', { timeZone: tz }); return String(tz); } catch { return 'Europe/Paris'; }
+}
+function cleanSub(sub) {
+  if (!sub || typeof sub.endpoint !== 'string' || sub.endpoint.length > 700 || !PUSH_HOST_RE.test(sub.endpoint)) return null;
+  const k = sub.keys || {};
+  try {
+    if (b64u.dec(k.p256dh).length !== 65 || b64u.dec(k.auth).length !== 16) return null;
+  } catch { return null; }
+  return { endpoint: sub.endpoint, keys: { p256dh: String(k.p256dh), auth: String(k.auth) } };
+}
+
+async function pushRoute(path, body, env) {
+  if (!pushReady(env)) return { status: 503, body: { error: 'Les rappels ne sont pas encore disponibles.', code: 'push_off' } };
+  const pid = String(body.pid || '');
+  if (!PID_RE.test(pid)) return { status: 400, body: { error: 'Demande incomplète.' } };
+  const key = 'sub:' + pid;
+  const save = rec => env.NOTIF.put(key, JSON.stringify(rec), { expirationTtl: PUSH_RECORD_DAYS * 86400 });
+
+  if (path === '/push/subscribe') {
+    const sub = cleanSub(body.sub);
+    if (!sub) return { status: 400, body: { error: 'Adresse de notification refusée.' } };
+    const old = JSON.parse((await env.NOTIF.get(key)) || 'null');
+    await save({
+      sub, tz: cleanTz(body.tz), prefs: cleanPrefs(body.prefs), plans: cleanPlans(body.plans),
+      mealDay: DATE_RE.test(body.mealDay) ? body.mealDay : '',
+      sent: old && old.sub && old.sub.endpoint === sub.endpoint ? old.sent || {} : {}, at: Date.now(),
+    });
+    return { status: 200, body: { ok: true } };
+  }
+  if (path === '/push/state') {
+    const rec = JSON.parse((await env.NOTIF.get(key)) || 'null');
+    if (!rec) return { status: 404, body: { error: 'Appareil inconnu.', code: 'unknown' } };
+    if (body.prefs) rec.prefs = cleanPrefs(body.prefs);
+    if (body.plans) rec.plans = cleanPlans(body.plans);
+    if (typeof body.mealDay === 'string') rec.mealDay = DATE_RE.test(body.mealDay) ? body.mealDay : '';
+    if (body.tz) rec.tz = cleanTz(body.tz);
+    rec.at = Date.now();
+    await save(rec);
+    return { status: 200, body: { ok: true } };
+  }
+  if (path === '/push/unsubscribe') {
+    await env.NOTIF.delete(key);
+    return { status: 200, body: { ok: true } };
+  }
+  if (path === '/push/test') {
+    const rec = JSON.parse((await env.NOTIF.get(key)) || 'null');
+    if (!rec) return { status: 404, body: { error: 'Appareil inconnu.', code: 'unknown' } };
+    if (rec.testAt && Date.now() - rec.testAt < 30000) return { status: 429, body: { error: 'Un test à la fois : réessaie dans quelques secondes.' } };
+    rec.testAt = Date.now();
+    await save(rec);
+    const r = await sendPush(env, rec.sub, { title: 'ORKA', body: 'Test réussi : tes rappels fonctionnent.', url: 'profile.html#rappels', tag: 'test' });
+    if (r.gone) await env.NOTIF.delete(key);
+    return { status: r.ok ? 200 : 502, body: r.ok ? { ok: true } : { error: 'Le téléphone n’a pas reçu le test (' + r.status + ').', code: r.gone ? 'unknown' : null } };
+  }
+  return { status: 404, body: { error: 'Adresse inconnue.' } };
+}
+
+// Date et heure locales d'un fuseau (gère seul l'heure d'été).
+export function localParts(now, tz) {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, h: +p.hour, m: +p.minute };
+}
+
+// Message d'un rappel (jamais de contenu de santé), ou null s'il n'y a rien à rappeler.
+function reminderMessage(type, rec, date) {
+  if (type === 'seances') {
+    const n = (rec.plans || {})[date] || 0;
+    if (!n) return null;
+    return { title: 'ORKA', body: n === 1 ? 'Tu as une séance prévue aujourd’hui.' : `Tu as ${n} séances prévues aujourd’hui.`, url: 'index.html', tag: 'seances' };
+  }
+  if (type === 'repas') {
+    if (rec.mealDay === date) return null;
+    return { title: 'ORKA', body: 'Pense à noter tes repas d’aujourd’hui.', url: 'nutrition.html', tag: 'repas' };
+  }
+  return null;
+}
+
+// Envoie les rappels dus à cet instant (appelé par le Cron toutes les 15 minutes).
+export async function runReminders(env, now = new Date()) {
+  if (!pushReady(env)) return { sent: 0, devices: 0 };
+  let sent = 0, devices = 0, cursor;
+  do {
+    const page = await env.NOTIF.list({ prefix: 'sub:', cursor });
+    for (const k of page.keys) {
+      let rec;
+      try { rec = JSON.parse(await env.NOTIF.get(k.name)); } catch { rec = null; }
+      if (!rec || !rec.sub) continue;
+      if (now.getTime() - (rec.at || 0) > PUSH_RECORD_DAYS * 86400000) { await env.NOTIF.delete(k.name); continue; }
+      devices++;
+      const lp = localParts(now, rec.tz || 'Europe/Paris');
+      let dirty = false;
+      rec.sent = rec.sent || {};
+      for (const type of ['seances', 'repas']) {
+        const pref = (rec.prefs || {})[type];
+        if (!pref || !pref.on || rec.sent[type] === lp.date) continue;
+        const mins = lp.h * 60 + lp.m;
+        if (mins < pref.h * 60 || mins >= (pref.h + PUSH_WINDOW_H) * 60) continue;
+        const msg = reminderMessage(type, rec, lp.date);
+        if (!msg) continue;
+        const r = await sendPush(env, rec.sub, msg);
+        if (r.gone) { await env.NOTIF.delete(k.name); dirty = false; break; }
+        if (r.ok) { rec.sent[type] = lp.date; dirty = true; sent++; }
+      }
+      if (dirty) await env.NOTIF.put(k.name, JSON.stringify(rec), { expirationTtl: PUSH_RECORD_DAYS * 86400 });
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return { sent, devices };
+}
+
+// Envoi d'une notification : message chiffré (RFC 8291) + identification de
+// l'expéditeur (VAPID, RFC 8292). Réponse 404 ou 410 : le téléphone ne la veut plus.
+export async function sendPush(env, sub, msg) {
+  try {
+    const body = await encryptPayload(sub.keys, new TextEncoder().encode(JSON.stringify(msg)));
+    const jwt = await vapidJwt(env, new URL(sub.endpoint).origin);
+    const res = await fetch(sub.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+        'TTL': '43200', 'Urgency': 'normal', 'Authorization': `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`,
+      },
+      body,
+    });
+    return { ok: res.status >= 200 && res.status < 300, gone: res.status === 404 || res.status === 410, status: res.status };
+  } catch (e) {
+    return { ok: false, gone: false, status: 0 };
+  }
+}
+
+async function vapidJwt(env, aud) {
+  const pub = b64u.dec(env.VAPID_PUBLIC_KEY);
+  const key = await crypto.subtle.importKey('jwk',
+    { kty: 'EC', crv: 'P-256', x: b64u.enc(pub.slice(1, 33)), y: b64u.enc(pub.slice(33, 65)), d: env.VAPID_PRIVATE_KEY, ext: true },
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const enc = new TextEncoder();
+  const head = b64u.enc(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = b64u.enc(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: env.VAPID_SUBJECT || 'mailto:tri.season.tracker@gmail.com' })));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(head + '.' + claims));
+  return head + '.' + claims + '.' + b64u.enc(sig);
+}
+
+// Chiffrement « aes128gcm » des notifications (RFC 8291 et 8188).
+export async function encryptPayload(keys, plaintext) {
+  const enc = new TextEncoder();
+  const uaPub = b64u.dec(keys.p256dh), auth = b64u.dec(keys.auth);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+  const hkdf = async (salt, ikm, info, len) => {
+    const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, len * 8));
+  };
+  const ikm = await hkdf(auth, secret, concatBytes(enc.encode('WebPush: info\0'), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aes, concatBytes(plaintext, new Uint8Array([2]))));
+  return concatBytes(salt, new Uint8Array([0, 0, 0x10, 0]), new Uint8Array([asPub.length]), asPub, data);
 }

@@ -410,7 +410,12 @@ function claimLocalData(uid) {
   try { owner = localStorage.getItem(OWNER_KEY); } catch {}
   try { localStorage.setItem(OWNER_KEY, uid); } catch {}
   if (owner && owner !== uid) {
+    // Les rappels de l'ancien compte s'arrêtent sur cet appareil. Appelé parfois pendant le
+    // chargement d'app.js : on garde l'identifiant, puis on prévient le serveur juste après.
+    let stalePid = '';
+    try { stalePid = (JSON.parse(localStorage.getItem('triseason_push')) || {}).pid || ''; } catch {}
     clearLocalUserData();
+    if (stalePid) setTimeout(() => pushStop(stalePid), 0);
     try { localStorage.setItem(OWNER_KEY, uid); } catch {}
     window.dispatchEvent(new CustomEvent('triseason:update', { detail: getData() }));
   }
@@ -513,6 +518,7 @@ async function deleteAccount(password) {
   await deleteCloudDrawers(getUserDocRef(user.uid)); // tiroirs et copie de secours d'abord
   await getUserDocRef(user.uid).delete();
   await user.delete();
+  pushStop();
   clearLocalUserData();
 }
 
@@ -4549,6 +4555,155 @@ function gearStats(data = getData(), today = localDateStr()) {
   return out;
 }
 
+// ── Rappels sur le téléphone (notifications, facultatives) ──────────────────
+// Désactivés au départ : la personne les active (Profil → Paramètres → Rappels) et le
+// téléphone demande son accord. Le petit serveur ORKA (tools/server) envoie le message à
+// l'heure choisie. Il ne reçoit ni séance ni repas, seulement : un identifiant aléatoire,
+// l'adresse de notification du téléphone, les heures choisies, les dates où une séance est
+// prévue (sans détail) et le dernier jour où un repas a été noté. Réglages gardés sur
+// cet appareil, retirés à la déconnexion (le serveur oublie aussi l'appareil).
+const PUSH_KEY = 'triseason_push';            // { on, pid, ep, seances: { on, h }, repas: { on, h } }
+const PUSH_SENT_KEY = 'triseason_push_sent';  // dernier état envoyé au serveur : { hash, day }
+LOCAL_USER_KEYS.push(PUSH_KEY, PUSH_SENT_KEY);
+const PUSH_DEFAULTS = { on: false, pid: '', ep: '', seances: { on: true, h: 8 }, repas: { on: true, h: 21 } };
+
+function pushPrefs() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(PUSH_KEY)) || {}; } catch {}
+  return { ...PUSH_DEFAULTS, ...s, seances: { ...PUSH_DEFAULTS.seances, ...(s.seances || {}) }, repas: { ...PUSH_DEFAULTS.repas, ...(s.repas || {}) } };
+}
+function savePushPrefs(p) { try { localStorage.setItem(PUSH_KEY, JSON.stringify(p)); } catch {} }
+function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+// Sur iPhone, les notifications ne marchent que dans l'appli ajoutée à l'écran d'accueil.
+function pushNeedsInstall() { return /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandaloneApp(); }
+function pushPermission() { return 'Notification' in window ? Notification.permission : 'denied'; }
+
+// Les deux faits envoyés au serveur : séances prévues (pas encore faites) des 30 prochains
+// jours, par date, et dernier jour où un repas a été noté.
+function pushFacts(data = getData()) {
+  const today = localDateStr(), last = localDateStr(new Date(Date.now() + 30 * 86400000));
+  const st = planStatuses(data), plans = {};
+  (data.plans || []).forEach(pl => {
+    const s = st[pl.id];
+    if (pl.date >= today && pl.date <= last && s && (s.state === 'today' || s.state === 'upcoming')) plans[pl.date] = (plans[pl.date] || 0) + 1;
+  });
+  const days = ((data.nutrition || {}).meals || []).map(m => m.date).filter(d => d && d <= today).sort();
+  return { plans, mealDay: days.length ? days[days.length - 1] : '' };
+}
+const pushBody = p => ({ pid: p.pid, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, prefs: { seances: p.seances, repas: p.repas }, ...pushFacts() });
+
+async function serverGet(path) {
+  const res = await fetch(TS_SERVER_URL + path);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || ('Serveur ORKA : erreur ' + res.status)), { code: json.code || null, status: res.status });
+  return json;
+}
+const pushKeyBytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(b64.length / 4) * 4, '=')), c => c.charCodeAt(0));
+const sameBytes = (a, b) => !!a && !!b && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === new Uint8Array(b)[i]);
+
+// Active les rappels sur cet appareil : autorisation du téléphone, adresse de notification, envoi au serveur.
+// opts.silent : sans redemander l'autorisation (reprise automatique).
+async function pushEnable(opts = {}) {
+  if (!TS_SERVER_URL || !pushSupported()) throw new Error('Ce navigateur ne gère pas les rappels.');
+  if (pushNeedsInstall()) throw new Error('Sur iPhone, ajoute d’abord ORKA à l’écran d’accueil (Partager, puis « Sur l’écran d’accueil »), puis ouvre-le depuis son icône.');
+  // L'autorisation se demande en premier, tout de suite après le toucher : Safari (iPhone) refuse sinon.
+  if (Notification.permission !== 'granted') {
+    if (opts.silent) return false;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Les notifications sont bloquées pour ORKA dans les réglages du téléphone.' : 'Rappels pas activés : tu n’as pas autorisé les notifications.');
+  }
+  const { key } = await serverGet('/push/key');
+  const appKey = pushKeyBytes(key);
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options && sub.options.applicationServerKey && !sameBytes(sub.options.applicationServerKey, appKey)) {
+    await sub.unsubscribe(); sub = null;   // clés d'envoi changées : nouvelle adresse
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+  const p = pushPrefs();
+  if (!p.pid) p.pid = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  await serverPost('/push/subscribe', { ...pushBody(p), sub: sub.toJSON() });
+  savePushPrefs({ ...p, on: true, ep: sub.endpoint });
+  try { localStorage.removeItem(PUSH_SENT_KEY); } catch {}
+  return true;
+}
+
+// Envoie au serveur l'état à jour (au plus une fois par jour s'il n'a pas changé : cela
+// garde aussi la fiche de l'appareil vivante côté serveur).
+async function pushSyncState(force) {
+  const p = pushPrefs();
+  if (!p.on || !p.pid || !TS_SERVER_URL || !cloudLoaded || window.TS_LOGGED_OUT) return;
+  const body = pushBody(p), hash = JSON.stringify(body), day = localDateStr();
+  let last = {};
+  try { last = JSON.parse(localStorage.getItem(PUSH_SENT_KEY)) || {}; } catch {}
+  if (!force && last.hash === hash && last.day === day) return;
+  try {
+    await serverPost('/push/state', body);
+    try { localStorage.setItem(PUSH_SENT_KEY, JSON.stringify({ hash, day })); } catch {}
+  } catch (err) {
+    if (err.code === 'unknown') { try { await pushEnable({ silent: true }); } catch {} }   // le serveur a oublié cet appareil
+  }
+}
+
+// À l'ouverture : l'appareil est-il toujours abonné ? Sinon on le réabonne, ou on arrête si
+// la personne a retiré l'autorisation dans les réglages du téléphone.
+async function pushEnsure() {
+  const p = pushPrefs();
+  if (!p.on || !pushSupported() || !TS_SERVER_URL) return;
+  if (Notification.permission !== 'granted') { pushStop(); savePushPrefs({ ...p, on: false, pid: '', ep: '' }); return; }
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub || sub.endpoint !== p.ep) { await pushEnable({ silent: true }); return; }
+  } catch { return; }
+  await pushSyncState();
+}
+
+// Change les heures ou active/désactive un rappel : { seances: { on, h }, repas: { on, h } } (en partie).
+async function pushSetPrefs(patch) {
+  const p = pushPrefs();
+  ['seances', 'repas'].forEach(k => { if (patch[k]) p[k] = { ...p[k], ...patch[k] }; });
+  savePushPrefs(p);
+  await pushSyncState(true);
+}
+
+// Désactive les rappels sur cet appareil : le serveur oublie l'appareil, l'adresse de notification est retirée.
+async function pushDisable() {
+  const p = pushPrefs();
+  savePushPrefs({ ...p, on: false, pid: '', ep: '' });
+  try { localStorage.removeItem(PUSH_SENT_KEY); } catch {}
+  try { if (p.pid) await serverPost('/push/unsubscribe', { pid: p.pid }); } catch {}
+  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch {}
+}
+
+// Même chose sans attendre (déconnexion, changement de compte, suppression du compte).
+function pushStop(pid = pushPrefs().pid) {
+  if (!pid || !TS_SERVER_URL) return;
+  try {
+    fetch(TS_SERVER_URL + '/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid }), keepalive: true }).catch(() => {});
+  } catch {}
+  try { navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => s && s.unsubscribe()).catch(() => {}); } catch {}
+}
+
+// Envoie tout de suite une notification de test à cet appareil.
+async function pushTest() {
+  const p = pushPrefs();
+  if (!p.on || !p.pid) throw new Error('Active d’abord les rappels.');
+  try { await serverPost('/push/test', { pid: p.pid }); }
+  catch (err) {
+    if (err.code === 'unknown') { await pushEnable({ silent: true }); await serverPost('/push/test', { pid: pushPrefs().pid }); } else throw err;
+  }
+}
+
+let pushTimer = null;
+window.addEventListener('triseason:update', () => {
+  if (!pushPrefs().on) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushSyncState(), 4000);
+});
+document.addEventListener('DOMContentLoaded', () => {
+  if (pushPrefs().on) whenCloudLoaded().then(pushEnsure).catch(() => {});
+});
+
 // ── Tirer vers le bas pour actualiser (appli installée sur le téléphone) ────
 // Dans un navigateur, le geste existe déjà ; dans l'appli installée sur l'écran
 // d'accueil, non. En haut de la page, tirer vers le bas puis relâcher : nouvelles
@@ -4687,6 +4842,7 @@ window.TS = {
   formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelTotals, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
   stravaAvailable, getStrava, stravaConnect, stravaHandleRedirect, stravaSync, stravaSyncMessage,
   stravaDisconnect, stravaToSession, SERVER_URL: TS_SERVER_URL,
+  pushSupported, pushNeedsInstall, pushPermission, pushPrefs, pushFacts, pushEnable, pushDisable, pushSetPrefs, pushTest, pushStop,
   planStravaArchive, applyStravaArchive, stravaFetchHistory, dataBytes, DATA_MAX_BYTES, dataMaxBytes,
   splitData, assembleData, drawerHash, cloudLayoutNow: () => cloudLayout,
   MUSCU_GROUPS, MUSCU_GROUP_OF, MUSCLE_GROUP, MUSCU_ALIASES, muscuTemplates, saveMuscuTemplate, deleteMuscuTemplate, templateExercises, lastExerciseOf, muscuOwnExercise, saveMuscuExercise, deleteMuscuExercise, MUSCU_CATALOG, MUSCLES, MUSCU_ZONES, muscuZones, muscuTargets, muscuCustomExercises, hasMuscu, sportsShown, sportsChosen, sportOn, muscuOn, setSportsChosen, ALL_SPORTS, sportImported, triOn, multisportShown, limitOptions, lastMuscuSession, muscuVolume, exSeries, exMaxKg, muscuSetsText,

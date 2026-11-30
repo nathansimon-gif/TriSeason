@@ -88,7 +88,8 @@
   // suivante ne doit ni les voir ni pouvoir les récupérer.
   window.TS_logout = function () {
     window.TS_LOGGED_OUT = true;   // plus aucun enregistrement après ce point (minuteries en attente)
-    ['triseason_data', 'triseason_owner', 'triseason_active_day', 'triseason_pending_consent', 'triseason_unsent'].forEach(function (k) {
+    try { if (window.TS && TS.pushStop) TS.pushStop(); } catch (e) {}   // les rappels de ce compte s'arrêtent sur cet appareil
+    ['triseason_data', 'triseason_owner', 'triseason_active_day', 'triseason_pending_consent', 'triseason_unsent', 'triseason_push', 'triseason_push_sent'].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) {}
     });
     try { sessionStorage.removeItem('triseason_opened'); } catch (e) {}
