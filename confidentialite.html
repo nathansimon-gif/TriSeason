@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261204m"></script>
+  <script src="theme.js?v=20261204n"></script>
   <meta name="theme-color" content="#0d1016">
   <title>ORKA — Confidentialité et mentions légales</title>
-  <link rel="stylesheet" href="style.css?v=20261204m">
+  <link rel="stylesheet" href="style.css?v=20261204n">
   <style>
     /* Appli installée sur iPhone : la page commence sous l'heure et la batterie (safe-area) */
     .legal { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 64px) max(16px, env(safe-area-inset-left, 0px)); color: var(--text-2); font-size: 14px; line-height: 1.7; }
@@ -31,7 +31,7 @@
 <main class="legal">
   <a class="back" href="index.html">← Retour à ORKA</a>
   <h1>Confidentialité et mentions légales</h1>
-  <div class="meta">Version 2 — dernière mise à jour : 18 octobre 2026 (ajout de l'option « Blessures, maladie et reprise »)</div>
+  <div class="meta">Version 2 — dernière mise à jour : 30 novembre 2026 (ajout des rappels sur le téléphone ; précédemment : 18 octobre 2026, option « Blessures, maladie et reprise »)</div>
 
   <nav class="toc" aria-label="Sommaire">
     <a href="#confidentialite">1. Politique de confidentialité</a>
@@ -142,6 +142,17 @@
   qui reçoit aussi, comme tout site, l'adresse IP de ton appareil. Rien d'autre n'est envoyé : ni ton compte, ni tes
   repas, ni tes autres données. Pour scanner un code-barres, l'image de la caméra est analysée <b>sur ton appareil</b>
   et n'est ni enregistrée ni envoyée. Cette recherche n'a lieu que si tu l'utilises.</p>
+
+  <h3 id="rappels">Rappels sur ton téléphone (facultatifs)</h3>
+  <p>Les rappels sont <b>désactivés</b> tant que tu ne les actives pas (Profil → Paramètres → Rappels) et que ton téléphone ne te demande pas
+  ton autorisation. Pour envoyer un rappel à l'heure que tu as choisie, ORKA transmet à son petit serveur, hébergé par
+  <b>Cloudflare, Inc.</b> : un <b>identifiant aléatoire</b> de l'appareil, l'<b>adresse de notification</b> fournie par ton téléphone ou ton
+  navigateur, ton <b>fuseau horaire</b>, les <b>heures</b> choisies, les <b>dates où une séance est prévue</b> (sans aucun détail) et le
+  <b>dernier jour où tu as noté un repas</b>. Aucune séance, aucun repas, aucune donnée de santé n'est envoyé, et les messages ne
+  contiennent que des phrases courtes comme « Pense à noter tes repas d'aujourd'hui ». Les messages sont chiffrés : Apple, Google ou
+  Mozilla, qui les transmettent à ton appareil, ne peuvent pas les lire. La fiche de ton appareil est supprimée quand tu désactives les
+  rappels, quand tu te déconnectes ou que tu supprimes ton compte, et au plus tard après 60 jours sans ouvrir ORKA. Base légale : ton
+  consentement (art. 6.1.a et 9.2.a du RGPD), que tu peux retirer à tout moment en désactivant les rappels.</p>
 
   <h3>Messages envoyés à l'assistance</h3>
   <p>Si tu écris à <a href="mailto:tri.season.tracker@gmail.com">tri.season.tracker@gmail.com</a> (page

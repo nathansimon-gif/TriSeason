@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ORKA · clés des rappels</title>
+<style>
+  /* Page à usage unique : fabrique, dans ce navigateur, les deux clés d'envoi des rappels.
+     Rien n'est envoyé ni enregistré : fermer la page efface tout. Aucune ressource extérieure. */
+  :root { --bg:#f4f6f9; --card:#fff; --fg:#141b26; --muted:#5b6678; --line:#d9dfe8; --accent:#93c932; --ink:#16200a; --warn:#fff4d6; --warnfg:#6b4a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1219; --card:#151c26; --fg:#e8edf4; --muted:#98a3b5; --line:#263041; --accent:#b4e033; --ink:#16200a; --warn:#3a2f10; --warnfg:#f2d38a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding:24px 16px 48px; }
+  main { max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+  h1 { font-size:1.5rem; margin:0; }
+  p { margin:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .warn { background:var(--warn); color:var(--warnfg); border-radius:8px; padding:10px 14px; font-size:14px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:11px 16px; background:var(--accent); color:var(--ink); cursor:pointer; }
+  button.alt { background:transparent; color:var(--fg); border:1px solid var(--line); padding:8px 12px; font-weight:500; }
+  textarea { width:100%; font:13px/1.4 ui-monospace, Menlo, Consolas, monospace; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:10px; resize:none; overflow-wrap:anywhere; }
+  .row { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clés des rappels</h1>
+  <p class="muted">Cette page fabrique les deux clés dont le serveur ORKA a besoin pour envoyer les rappels. Elle travaille dans ton navigateur : rien n’est envoyé, rien n’est enregistré. Si tu fermes la page, les clés sont perdues (il suffit alors d’en refaire).</p>
+
+  <div class="card">
+    <button id="make" type="button">Fabriquer mes clés</button>
+  </div>
+
+  <div id="out" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="card">
+      <div class="row"><b>1. Clé publique</b><button class="alt" type="button" data-copy="pub">Copier</button></div>
+      <p class="muted">À coller dans Cloudflare : Variables et secrets → <b>Texte</b> → nom <code>VAPID_PUBLIC_KEY</code>. Elle n’est pas secrète.</p>
+      <textarea id="pub" rows="3" readonly></textarea>
+    </div>
+    <div class="card">
+      <div class="row"><b>2. Clé privée</b><button class="alt" type="button" data-copy="priv">Copier</button></div>
+      <p class="muted">À coller dans Cloudflare : Variables et secrets → <b>Secret</b> → nom <code>VAPID_PRIVATE_KEY</code>.</p>
+      <textarea id="priv" rows="2" readonly></textarea>
+      <p class="warn">Cette clé est secrète : ne l’envoie à personne, pas même à Claude, et ne la colle nulle part ailleurs que dans Cloudflare.</p>
+    </div>
+    <div class="card">
+      <b>3. Un troisième réglage</b>
+      <p class="muted">Dans Cloudflare, ajoute aussi un <b>Texte</b> nommé <code>VAPID_SUBJECT</code> avec la valeur <code>mailto:tri.season.tracker@gmail.com</code>.</p>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  function b64u(buf) {
+    var s = '';
+    new Uint8Array(buf).forEach(function (b) { s += String.fromCharCode(b); });
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64u(str) {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    return Uint8Array.from(atob(str), function (c) { return c.charCodeAt(0); });
+  }
+  document.getElementById('make').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+      .then(function (pair) { return crypto.subtle.exportKey('jwk', pair.privateKey); })
+      .then(function (jwk) {
+        var x = unb64u(jwk.x), y = unb64u(jwk.y), pub = new Uint8Array(65);
+        pub[0] = 4; pub.set(x, 1); pub.set(y, 33);
+        document.getElementById('pub').value = b64u(pub);
+        document.getElementById('priv').value = jwk.d;
+        document.getElementById('out').hidden = false;
+        btn.textContent = 'Refabriquer de nouvelles clés';
+        btn.disabled = false;
+      })
+      .catch(function () { btn.textContent = 'Ce navigateur ne sait pas fabriquer les clés : essaie Chrome ou Safari à jour'; });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (!b) return;
+    var ta = document.getElementById(b.dataset.copy);
+    ta.select();
+    var done = function () { b.textContent = 'Copié'; setTimeout(function () { b.textContent = 'Copier'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  });
+})();
+</script>
+</body>
+</html>

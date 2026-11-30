@@ -1,6 +1,6 @@
 # Serveur ORKA (Cloudflare Workers)
 
-Un tout petit programme en ligne, gratuit, qui fait deux choses :
+Un tout petit programme en ligne, gratuit, qui fait trois choses :
 
 1. **Strava** : garder la *clé secrète* de l'appli Strava. Le site ne peut pas
    la contenir (tout le monde peut lire le code d'un site). Le serveur s'en sert
@@ -9,8 +9,15 @@ Un tout petit programme en ligne, gratuit, qui fait deux choses :
 2. **Open Food Facts** : relayer la recherche d'aliments vers leur nouvelle
    recherche, plus rapide, qui refuse les appels venant directement d'un site.
 
-Il n'enregistre rien et ne lit aucune séance : ce sont les navigateurs des
-utilisateurs qui lisent leurs séances chez Strava.
+3. **Rappels sur le téléphone** (facultatifs, désactivés au départ) : envoie les
+   notifications à l'heure choisie (séances prévues le matin, repas le soir).
+
+Pour Strava et Open Food Facts il n'enregistre rien et ne lit aucune séance : ce
+sont les navigateurs des utilisateurs qui lisent leurs séances chez Strava. Pour les
+rappels, il garde seulement, par appareil qui les a activés : un identifiant aléatoire,
+l'adresse de notification du téléphone, les heures choisies, les dates où une séance est
+prévue (sans détail) et le dernier jour où un repas a été noté. Jamais une séance ni un
+repas. Fiche effacée à la désactivation, à la déconnexion, ou après 60 jours sans ouvrir ORKA.
 
 Fichier à copier : `worker.js`. Test automatique : dans `tools/app-tests`
 (« Serveur ORKA… »).
@@ -61,10 +68,42 @@ const TS_SERVER_URL = 'https://triseason.<ton-nom>.workers.dev';
 Tant qu'ils sont vides, la carte Strava n'apparaît pas dans Profil et la
 recherche d'aliments interroge directement Open Food Facts.
 
+## Rappels sur le téléphone (une seule fois, environ 15 minutes)
+
+Tant que ces réglages manquent, la carte « Rappels » de Profil → Paramètres répond
+« pas encore disponibles » et rien n'est envoyé.
+
+1. **Fabriquer les clés d'envoi** : ouvrir
+   <https://nathansimon-gif.github.io/TriSeason/tools/server/cles-rappels.html>, puis « Fabriquer mes clés ».
+   La page travaille dans le navigateur : personne d'autre ne voit les clés. Laisser la page ouverte.
+2. **Créer l'espace de stockage** : Cloudflare → **Storage & databases** → **KV** → **Create** → nom `orka-rappels`.
+3. **Le relier au Worker** : Worker `triseason` → **Settings** → **Bindings** → **Add** → **KV namespace** →
+   *Variable name* : `NOTIF` → choisir `orka-rappels` → **Deploy**.
+4. **Les trois réglages** : Worker → **Settings** → **Variables and Secrets** → **Add** :
+
+   | Type | Nom | Valeur |
+   |---|---|---|
+   | Text | `VAPID_PUBLIC_KEY` | la clé publique de la page |
+   | **Secret** | `VAPID_PRIVATE_KEY` | la clé privée de la page (jamais ailleurs) |
+   | Text | `VAPID_SUBJECT` | `mailto:tri.season.tracker@gmail.com` |
+
+5. **Le déclencheur** : Worker → **Settings** → **Triggers** → **Cron Triggers** → **Add** → `*/15 * * * *`
+   (toutes les 15 minutes).
+6. **Le nouveau code** : **Edit code** → tout effacer → coller le contenu de `worker.js` → **Deploy**.
+7. **Tester sur le téléphone** : ajouter ORKA à l'écran d'accueil (iPhone avec iOS 16.4 ou plus : Safari →
+   Partager → Sur l'écran d'accueil), l'ouvrir depuis l'icône, Profil → Paramètres → Rappels → **Activer**,
+   autoriser les notifications, puis **Envoyer un test**.
+
+Les rappels : séances prévues du jour (8 h par défaut), repas du soir si rien n'est noté (21 h par défaut).
+Un rappel manqué reste envoyable 3 heures après son heure. Chacun a ses heures, modifiables par la personne.
+
 ## Limites à connaître
 - **Strava** : 10 utilisateurs connectés possibles tout de suite. Au-delà, faire
   la demande de validation sur la page de l'appli Strava (gratuite, délai non
   garanti). L'abonnement Strava du compte qui a créé l'appli doit rester actif.
-- **Cloudflare (gratuit)** : 100 000 appels par jour, très au-delà des besoins.
+- **Cloudflare (gratuit)** : 100 000 appels par jour, très au-delà des besoins. Rappels : 1 000
+  écritures KV par jour (une par appareil et par jour, plus une à chaque changement de réglage,
+  de séance prévue ou de repas), largement assez pour quelques dizaines d'appareils.
+- **Rappels** : sur iPhone, seulement dans l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus).
 - Les séances arrivent quand l'utilisateur ouvre ORKA (au plus une
   vérification toutes les 15 minutes par appareil), pas en temps réel.

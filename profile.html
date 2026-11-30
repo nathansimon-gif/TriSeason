@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261204m"></script>
+  <script src="theme.js?v=20261204n"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261204m"></script>
+  <script src="auth-guard.js?v=20261204n"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Profil</title>
-  <link rel="stylesheet" href="style.css?v=20261204m">
+  <link rel="stylesheet" href="style.css?v=20261204n">
   <style>
     .avatar-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .avatar-actions { display: flex; gap: 10px; font-size: 11.5px; }
@@ -62,6 +62,10 @@
     .btn--strava:hover { background: #e34a00; }
     .strava-note { font-size: 12px; color: var(--text-2); line-height: 1.55; }
     .strava-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .rem-ctl { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+    .rem-ctl select { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:var(--r-sm); padding:6px 8px; font:inherit; font-size:14px; }
+    .rem-ctl input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); }
+    .rem-beta { font-size:10px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
     .strava-powered { font-size: 11px; color: var(--text-3); margin-top: 12px; }
     .strava-powered b { color: #fc5200; font-weight: 600; }
     .gear-item { padding:12px 0; border-bottom:1px solid var(--border); }
@@ -264,6 +268,12 @@
       <button type="button" class="btn btn--sm" data-theme-pick="light" role="radio">Clair</button>
       <button type="button" class="btn btn--sm" data-theme-pick="auto" role="radio">Comme le téléphone</button>
     </div>
+  </div>
+
+  <!-- ── Rappels sur ce téléphone (bêta, désactivés au départ) ── -->
+  <div class="section-card" id="rappels" hidden>
+    <div class="section-card__title">Rappels <span class="rem-beta">bêta</span> <span class="tip-icon" data-tip="Réglage de cet appareil : sur un autre téléphone, active-les aussi. Les rappels sont désactivés tant que tu ne les actives pas, et tu peux les couper à tout moment.">?</span></div>
+    <div id="rappelsBody"></div>
   </div>
 
   <!-- ── Strava ── -->
@@ -469,7 +479,7 @@
 </div>
 
 
-<script src="app.js?v=20261204m"></script>
+<script src="app.js?v=20261204n"></script>
 <script>
 function showAccountEmail(user) {
   const el = document.getElementById('accountEmail');
@@ -487,6 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderSeasonStats();
   renderFCZones();
   renderStrava();
+  renderRappels();
   renderBadges();
   renderMonthList();
   renderHealthOption();
@@ -615,7 +626,88 @@ async function stravaDisconnectAsk() {
   TS.toast(del ? 'Strava déconnecté, séances Strava supprimées' : 'Strava déconnecté, tes séances sont gardées');
 }
 
-window.addEventListener('triseason:update', () => { if (!stravaBusy) renderStrava(); renderBadges(); renderMonthList(); renderWeightCard(); renderHealthOption(); renderCycleOption(); renderGear(); });
+window.addEventListener('triseason:update', () => { if (!rappelsBusy && rappelsAllowed() === document.getElementById('rappels').hidden) renderRappels(); if (!stravaBusy) renderStrava(); renderBadges(); renderMonthList(); renderWeightCard(); renderHealthOption(); renderCycleOption(); renderGear(); });
+
+// ── Rappels (notifications sur ce téléphone) ─────────────────────────────────
+let rappelsBusy = '';
+function rappelsHours(from, to, cur) {
+  let o = '';
+  for (let h = from; h <= to; h++) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} h</option>`;
+  return o;
+}
+// Pendant les tests, la carte n'est visible que pour les comptes « bêta » : 5 appuis rapides sur le mot
+// « Apparence » l'affichent (ou la masquent) sur le compte, donc aussi sur ses autres appareils.
+// Une carte déjà activée sur cet appareil reste visible pour pouvoir être désactivée.
+function rappelsAllowed() { return ((TS.getData().profile || {}).beta_rappels === true) || TS.pushPrefs().on; }
+function renderRappels() {
+  const card = document.getElementById('rappels');
+  if (!TS.SERVER_URL || !rappelsAllowed()) { card.hidden = true; return; }
+  card.hidden = false;
+  const body = document.getElementById('rappelsBody');
+  const p = TS.pushPrefs();
+  const spin = rappelsBusy ? '<span class="spinner"></span>' + rappelsBusy : '';
+  if (!TS.pushSupported()) {
+    body.innerHTML = `<div class="strava-note">${TS.pushNeedsInstall()
+      ? 'Pour recevoir des rappels sur iPhone, ajoute d’abord ORKA à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), puis ouvre-le depuis son icône.'
+      : 'Ce navigateur ne gère pas les rappels.'}</div>`;
+    return;
+  }
+  if (!p.on) {
+    const blocked = TS.pushPermission() === 'denied';
+    body.innerHTML = `<div class="strava-note">Un petit rappel sur ce téléphone : tes séances prévues le matin, tes repas le soir.
+        Rien n’est envoyé tant que tu ne les actives pas.</div>
+      ${blocked ? '<div class="strava-note" style="margin-top:10px;color:var(--text)">Les notifications sont bloquées pour ORKA : autorise-les dans les réglages du téléphone, puis reviens ici.</div>' : ''}
+      <div class="strava-actions"><button class="btn btn--primary btn--sm" onclick="rappelsEnable()" ${rappelsBusy ? 'disabled' : ''}>${spin || 'Activer les rappels'}</button></div>
+      <div class="strava-note" style="margin-top:12px">Pour envoyer les rappels, ORKA transmet à son serveur : un identifiant aléatoire, l’adresse de notification de ce téléphone,
+        les heures choisies, les dates où une séance est prévue (sans détail) et le dernier jour où tu as noté un repas.
+        Aucune séance, aucun repas, aucune donnée de santé. <a href="confidentialite.html#rappels" style="color:var(--accent)">Détails</a></div>`;
+    return;
+  }
+  body.innerHTML = `
+    <div class="set-row"><span>Séances prévues du jour<small>Un rappel le matin quand tu as une séance prévue</small></span>
+      <span class="rem-ctl"><select aria-label="Heure du rappel des séances" onchange="rappelsHour('seances', this.value)">${rappelsHours(5, 12, p.seances.h)}</select>
+      <input type="checkbox" aria-label="Rappel des séances prévues" ${p.seances.on ? 'checked' : ''} onchange="rappelsToggle('seances', this.checked)"></span></div>
+    <div class="set-row"><span>Repas du jour<small>Un rappel le soir si tu n’as rien noté</small></span>
+      <span class="rem-ctl"><select aria-label="Heure du rappel des repas" onchange="rappelsHour('repas', this.value)">${rappelsHours(17, 23, p.repas.h)}</select>
+      <input type="checkbox" aria-label="Rappel des repas" ${p.repas.on ? 'checked' : ''} onchange="rappelsToggle('repas', this.checked)"></span></div>
+    <div class="strava-actions">
+      <button class="btn btn--sm" onclick="rappelsTest()" ${rappelsBusy ? 'disabled' : ''}>${spin || 'Envoyer un test'}</button>
+      <button class="btn btn--ghost btn--sm" onclick="rappelsDisable()" ${rappelsBusy ? 'disabled' : ''}>Désactiver les rappels</button>
+    </div>`;
+}
+let rappelsTaps = [];
+document.addEventListener('click', e => {
+  if (!e.target.closest('#apparence .section-card__title') || e.target.closest('.tip-icon')) return;
+  const now = Date.now();
+  rappelsTaps = rappelsTaps.filter(t => now - t < 3000); rappelsTaps.push(now);
+  if (rappelsTaps.length < 5) return;
+  rappelsTaps = [];
+  const d = TS.getData(); d.profile = d.profile || {};
+  d.profile.beta_rappels = !d.profile.beta_rappels;
+  TS.saveData(d);
+  TS.toast(d.profile.beta_rappels ? 'Rappels (bêta) affichés' : 'Rappels (bêta) masqués');
+  renderRappels();
+});
+async function rappelsEnable() {
+  rappelsBusy = 'Activation…'; renderRappels();
+  try { await TS.pushEnable(); TS.toast('Rappels activés sur ce téléphone', 'success'); }
+  catch (err) { TS.toast(err.message, 'error'); }
+  rappelsBusy = ''; renderRappels();
+}
+async function rappelsToggle(type, on) { await TS.pushSetPrefs({ [type]: { on } }); }
+async function rappelsHour(type, h) { await TS.pushSetPrefs({ [type]: { h: Number(h) } }); }
+async function rappelsTest() {
+  rappelsBusy = 'Envoi…'; renderRappels();
+  try { await TS.pushTest(); TS.toast('Test envoyé : il arrive dans quelques secondes'); }
+  catch (err) { TS.toast(err.message, 'error'); }
+  rappelsBusy = ''; renderRappels();
+}
+async function rappelsDisable() {
+  rappelsBusy = 'Désactivation…'; renderRappels();
+  await TS.pushDisable();
+  rappelsBusy = ''; renderRappels();
+  TS.toast('Rappels désactivés sur ce téléphone');
+}
 
 // ── Apparence ───────────────────────────────────────────────────────────────
 function renderThemePick() {

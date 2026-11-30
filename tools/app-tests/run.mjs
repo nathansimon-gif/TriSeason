@@ -129,6 +129,8 @@ function sampleData() {
 const PAGES = ['index', 'sessions', 'sport', 'competitions', 'nutrition', 'records', 'forme', 'profile'];
 const results = [];
 async function test(name, fn) {
+  // ONLY="mot" : ne lance que les tests dont le nom contient ce mot (pour travailler sur un seul sujet)
+  if (process.env.ONLY && !name.toLowerCase().includes(process.env.ONLY.toLowerCase())) return;
   const t0 = Date.now();
   try { const detail = await fn(); results.push({ name, ok: true, detail: detail || '', ms: Date.now() - t0 }); }
   catch (e) { results.push({ name, ok: false, detail: String(e && e.message || e).slice(0, 400), ms: Date.now() - t0 }); }
@@ -785,6 +787,264 @@ async function main() {
       assert(!text.includes('SECRET') && !text.includes('email'), 'réponse : ' + text);
       assert(sent[0].url === 'https://www.strava.com/oauth/token' && JSON.parse(sent[0].body).client_secret === 'SECRET-XYZ', 'appel Strava : ' + JSON.stringify(sent[0]));
     } finally { globalThis.fetch = realFetch; }
+  });
+
+  // ── Rappels (notifications) ──────────────────────────────────────────────────
+  const rappelsKit = async () => {
+    const cr = globalThis.crypto, enc = new TextEncoder();
+    const b64 = (b) => Buffer.from(b).toString('base64url');
+    const pair = await cr.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await cr.subtle.exportKey('jwk', pair.privateKey);
+    const pub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]);
+    const kv = () => { const m = new Map(); return { m,
+      async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); },
+      async list({ prefix = '' } = {}) { return { keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; } }; };
+    // un « téléphone » : clés d'abonnement, et de quoi déchiffrer ce que le serveur lui envoie
+    const ua = await cr.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const uaPub = new Uint8Array(await cr.subtle.exportKey('raw', ua.publicKey));
+    const auth = cr.getRandomValues(new Uint8Array(16));
+    const sub = (endpoint = 'https://web.push.apple.com/abc') => ({ endpoint, keys: { p256dh: b64(uaPub), auth: b64(auth) } });
+    const hkdf = async (salt, ikm, info, n) => new Uint8Array(await cr.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await cr.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+    const decrypt = async (body) => {
+      body = new Uint8Array(body);
+      const salt = body.slice(0, 16), idlen = body[20], asPub = body.slice(21, 21 + idlen), data = body.slice(21 + idlen);
+      const asKey = await cr.subtle.importKey('raw', asPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+      const secret = new Uint8Array(await cr.subtle.deriveBits({ name: 'ECDH', public: asKey }, ua.privateKey, 256));
+      const ikm = await hkdf(auth, secret, Buffer.concat([enc.encode('WebPush: info\0'), uaPub, asPub]), 32);
+      const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16), nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+      const plain = new Uint8Array(await cr.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, await cr.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), data));
+      return JSON.parse(new TextDecoder().decode(plain.slice(0, plain.lastIndexOf(2))));
+    };
+    const verifyJwt = async (auth, pubKey) => {
+      const m = /^vapid t=([^,]+), k=(.+)$/.exec(auth); const [h, c, sg] = m[1].split('.');
+      const raw = Buffer.from(m[2], 'base64url');
+      const key = await cr.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33, 65).toString('base64url') }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      const ok = await cr.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sg, 'base64url'), enc.encode(h + '.' + c));
+      return { ok, same: m[2] === pubKey, claims: JSON.parse(Buffer.from(c, 'base64url').toString()) };
+    };
+    return { kv, sub, decrypt, verifyJwt, vapid: { VAPID_PUBLIC_KEY: b64(pub), VAPID_PRIVATE_KEY: jwk.d, VAPID_SUBJECT: 'mailto:test@example.org' } };
+  };
+
+  await test('Serveur ORKA : rappels (abonnement, état, envoi à l’heure, une fois par jour, appareil oublié)', async () => {
+    const w = await import('../server/worker.js');
+    const kit = await rappelsKit();
+    const realFetch = globalThis.fetch;
+    const pushes = []; let status = 201;
+    globalThis.fetch = async (url, init) => { pushes.push({ url: String(url), init }); return new Response(null, { status }); };
+    const PID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    const call = (env, path, body, origin = 'https://site.test', method = 'POST') => w.default.fetch(new Request('https://w.test' + path,
+      { method, headers: { Origin: origin, 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }), env);
+    const fresh = async (prefs, extra = {}) => {
+      const env = { NOTIF: kit.kv(), ALLOWED_ORIGIN: 'https://site.test', ...kit.vapid };
+      const r = await call(env, '/push/subscribe', { pid: PID, sub: kit.sub(), tz: 'Europe/Paris', prefs, plans: {}, mealDay: '', ...extra });
+      assert(r.status === 200, 'abonnement : ' + r.status);
+      return env;
+    };
+    const on = (h) => ({ on: true, h }), off = { on: false, h: 8 };
+    try {
+      // Réglages absents : rien n'est disponible, rien n'est envoyé
+      const noKv = await call({ ALLOWED_ORIGIN: 'https://site.test' }, '/push/key', null, 'https://site.test', 'GET');
+      assert(noKv.status === 503, 'sans réglages : ' + noKv.status);
+      const env0 = { NOTIF: kit.kv(), ALLOWED_ORIGIN: 'https://site.test', ...kit.vapid };
+      const k = await call(env0, '/push/key', null, 'https://site.test', 'GET');
+      assert(k.status === 200 && (await k.json()).key === kit.vapid.VAPID_PUBLIC_KEY, 'clé publique');
+      // Site non autorisé ; adresse de notification qui n'est pas celle d'un navigateur ; appareil inconnu
+      assert((await call(env0, '/push/subscribe', { pid: PID, sub: kit.sub() }, 'https://pirate.test')).status === 403, 'site pirate');
+      assert((await call(env0, '/push/subscribe', { pid: PID, sub: kit.sub('https://pirate.test/x') })).status === 400, 'adresse refusée');
+      assert((await call(env0, '/push/subscribe', { pid: 'court', sub: kit.sub() })).status === 400, 'identifiant refusé');
+      const unk = await call(env0, '/push/state', { pid: PID, plans: {} });
+      assert(unk.status === 404 && (await unk.json()).code === 'unknown', 'appareil inconnu');
+
+      // Séances du jour : 8 h à Paris (7 h UTC l'hiver, 6 h UTC l'été), une seule fois par jour
+      let env = await fresh({ seances: on(8), repas: off }, { plans: { '2026-12-01': 2, '2026-12-02': 1 } });
+      assert((await w.runReminders(env, new Date('2026-12-01T06:50:00Z'))).sent === 0, 'avant 8 h');
+      pushes.length = 0;
+      assert((await w.runReminders(env, new Date('2026-12-01T07:10:00Z'))).sent === 1, 'à 8 h 10');
+      const msg = await kit.decrypt(pushes[0].init.body);
+      assert(msg.body === 'Tu as 2 séances prévues aujourd’hui.' && msg.url === 'index.html' && msg.title === 'ORKA', JSON.stringify(msg));
+      const h = pushes[0].init.headers, jwt = await kit.verifyJwt(h.Authorization, kit.vapid.VAPID_PUBLIC_KEY);
+      assert(pushes[0].url === 'https://web.push.apple.com/abc' && h['Content-Encoding'] === 'aes128gcm' && jwt.ok && jwt.same && jwt.claims.aud === 'https://web.push.apple.com' && jwt.claims.sub === 'mailto:test@example.org', 'envoi : ' + JSON.stringify(jwt));
+      assert((await w.runReminders(env, new Date('2026-12-01T07:40:00Z'))).sent === 0, 'une seule fois par jour');
+      assert((await w.runReminders(env, new Date('2026-12-02T07:10:00Z'))).sent === 1, 'le lendemain, une séance prévue');
+      env = await fresh({ seances: on(8), repas: off }, { plans: { '2026-12-01': 1 } });
+      assert((await w.runReminders(env, new Date('2026-12-01T10:10:00Z'))).sent === 0, 'trop tard (plus de 3 h après)');
+      env = await fresh({ seances: on(8), repas: off }, { plans: { '2026-07-01': 1 } });
+      assert((await w.runReminders(env, new Date('2026-07-01T06:10:00Z'))).sent === 1, 'heure d’été : 8 h 10 à Paris');
+      env = await fresh({ seances: on(8), repas: off }, { plans: {} });
+      assert((await w.runReminders(env, new Date('2026-12-01T07:10:00Z'))).sent === 0, 'aucune séance prévue : aucun rappel');
+
+      // Repas du soir : seulement si rien n'est noté aujourd'hui
+      env = await fresh({ seances: off, repas: on(21) }, { mealDay: '2026-11-30' });
+      pushes.length = 0;
+      assert((await w.runReminders(env, new Date('2026-12-01T20:10:00Z'))).sent === 1, 'repas pas notés');
+      assert((await kit.decrypt(pushes[0].init.body)).body === 'Pense à noter tes repas d’aujourd’hui.', 'texte du rappel repas');
+      env = await fresh({ seances: off, repas: on(21) }, { mealDay: '2026-12-01' });
+      assert((await w.runReminders(env, new Date('2026-12-01T20:10:00Z'))).sent === 0, 'repas déjà noté');
+      // L'appli met l'état à jour (un repas noté à 20 h 30) : plus de rappel
+      env = await fresh({ seances: off, repas: on(21) }, { mealDay: '2026-11-30' });
+      assert((await call(env, '/push/state', { pid: PID, mealDay: '2026-12-01' })).status === 200, 'état');
+      assert((await w.runReminders(env, new Date('2026-12-01T20:10:00Z'))).sent === 0, 'repas noté entre-temps');
+      // Rappel désactivé ; appareil qui n'existe plus (410) : fiche supprimée ; désabonnement
+      env = await fresh({ seances: off, repas: off }, { plans: { '2026-12-01': 1 }, mealDay: '' });
+      assert((await w.runReminders(env, new Date('2026-12-01T07:10:00Z'))).sent === 0 && (await w.runReminders(env, new Date('2026-12-01T20:10:00Z'))).sent === 0, 'rappels désactivés');
+      env = await fresh({ seances: on(8), repas: off }, { plans: { '2026-12-01': 1 } });
+      status = 410;
+      await w.runReminders(env, new Date('2026-12-01T07:10:00Z'));
+      assert(env.NOTIF.m.size === 0, 'appareil oublié : fiche supprimée');
+      status = 201;
+      env = await fresh({ seances: on(8), repas: off });
+      assert((await call(env, '/push/unsubscribe', { pid: PID })).status === 200 && env.NOTIF.m.size === 0, 'désabonnement');
+      // Aucun contenu de santé dans ce que le serveur garde
+      env = await fresh({ seances: on(8), repas: on(21) }, { plans: { '2026-12-01': 1 }, mealDay: '2026-12-01', sessions: [{ rpe: 9 }], meals: [{ desc: 'pâtes' }] });
+      const kept = [...env.NOTIF.m.values()][0];
+      assert(!/rpe|pâtes|sessions|meals/.test(kept), 'fiche gardée : ' + kept);
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  await test('Rappels : le service worker affiche la notification et ouvre la bonne page au toucher', async () => {
+    const vm = await import('node:vm');
+    const handlers = {}, shown = [], opened = [], navigated = [];
+    const self = { addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim() {}, async openWindow(u) { opened.push(u); },
+        async matchAll() { return navigated.open ? [{ url: 'https://site.test/TriSeason/index.html', async navigate(u) { navigated.push(u); return { focus() {} }; } }] : []; } },
+      registration: { scope: 'https://site.test/TriSeason/', showNotification(t, o) { shown.push({ t, o }); return Promise.resolve(); } } };
+    vm.runInNewContext(readFileSync(join(ROOT, 'sw.js'), 'utf8'), { self, caches: {}, location: { origin: 'https://site.test' }, URL, fetch() {}, Promise });
+    let wait; const ev = (extra) => ({ waitUntil: p => { wait = p; }, ...extra });
+    handlers.push(ev({ data: { json: () => ({ title: 'ORKA', body: 'Pense à noter tes repas d’aujourd’hui.', url: 'nutrition.html', tag: 'repas' }) } })); await wait;
+    handlers.push(ev({ data: { json: () => { throw new Error('pas du JSON'); } } })); await wait;
+    handlers.push(ev({})); await wait;
+    assert(shown.length === 3 && shown[0].t === 'ORKA' && shown[0].o.body === 'Pense à noter tes repas d’aujourd’hui.' && shown[0].o.tag === 'repas' && shown[0].o.data.url === 'nutrition.html', JSON.stringify(shown[0]));
+    assert(shown[1].o.body && shown[2].o.body && shown[1].o.data.url === './index.html', 'message de secours : ' + JSON.stringify(shown[1]));
+    let closed = false;
+    handlers.notificationclick(ev({ notification: { close() { closed = true; }, data: { url: 'nutrition.html' } } })); await wait;
+    assert(closed && opened[0] === 'https://site.test/TriSeason/nutrition.html', 'ouverture : ' + opened.join());
+    navigated.open = true;
+    handlers.notificationclick(ev({ notification: { close() {}, data: { url: 'index.html' } } })); await wait;
+    assert(navigated[0] === 'https://site.test/TriSeason/index.html' && opened.length === 1, 'page déjà ouverte : ' + navigated.join());
+  });
+
+  await test('Rappels : désactivés au départ, activation, réglages, test, désactivation (Profil → Paramètres)', async () => {
+    const v = await newUser({ ctxOpts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
+    const calls = [];
+    await v.ctx.addInitScript(() => {
+      let perm = 'default', current = null;
+      Object.defineProperty(Notification, 'permission', { get: () => perm, configurable: true });
+      Notification.requestPermission = async () => { perm = 'granted'; return perm; };
+      const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint', options: {},
+        toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'x', auth: 'y' } }; }, async unsubscribe() { window.__unsub = (window.__unsub || 0) + 1; current = null; return true; } };
+      const reg = { pushManager: { getSubscription: async () => current, subscribe: async () => (current = sub) } };
+      Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve(reg), register: async () => reg }, configurable: true });
+    });
+    await v.ctx.route(/workers\.dev\/push\//, r => {
+      const u = new URL(r.request().url()), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+      calls.push({ path: u.pathname, body: r.request().postData() ? JSON.parse(r.request().postData()) : null });
+      r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(u.pathname === '/push/key' ? { key: 'AQAB' } : { ok: true }) });
+    });
+    await v.page.goto(`${BASE}/profile.html#parametres`); await v.page.waitForTimeout(800);
+    // Pendant les tests, la carte est cachée à tout le monde : 5 appuis rapides sur « Apparence » l'affichent sur le compte
+    const hiddenAtStart = await v.page.evaluate(() => document.getElementById('rappels').hidden);
+    for (let i = 0; i < 4; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
+    const hiddenAfter4 = await v.page.evaluate(() => document.getElementById('rappels').hidden);
+    await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } }); await v.page.waitForTimeout(300);
+    const flag = await v.page.evaluate(() => (TS.getData().profile || {}).beta_rappels);
+    assert(hiddenAtStart && hiddenAfter4 && flag === true, `carte cachée au départ (${hiddenAtStart}), après 4 appuis (${hiddenAfter4}), compte bêta : ${flag}`);
+    const card = await v.page.evaluate(() => { const c = document.getElementById('rappels');
+      return { hidden: c.hidden, text: c.textContent.replace(/\s+/g, ' '), saved: localStorage.getItem('triseason_push'), overflow: document.documentElement.scrollWidth - innerWidth }; });
+    assert(!card.hidden && /Activer les rappels/.test(card.text) && /Rien n’est envoyé tant que tu ne les actives pas/.test(card.text), 'carte : ' + card.text.slice(0, 160));
+    assert(/identifiant aléatoire/.test(card.text) && /Aucune séance, aucun repas, aucune donnée de santé/.test(card.text), 'information avant l’activation');
+    assert(!card.saved && !calls.length, 'rien n’est enregistré ni envoyé avant l’activation : ' + JSON.stringify(calls));
+    // Une séance prévue dans 3 jours et un repas noté aujourd'hui sont les deux seuls faits envoyés
+    const facts = await v.page.evaluate(() => { const d = TS.getData(), f = TS.localDateStr(new Date(Date.now() + 3 * 86400000));
+      d.plans = [{ id: 'p1', date: f, sport: 'run' }]; d.nutrition = { ...(d.nutrition || {}), meals: [{ id: 'm1', date: TS.localDateStr(), type: 'dejeuner', desc: 'pâtes', glucides: 80 }] };
+      TS.saveData(d); return { f, facts: TS.pushFacts() }; });
+    assert(facts.facts.plans[facts.f] === 1 && facts.facts.mealDay === await v.page.evaluate(() => TS.localDateStr()) && Object.keys(facts.facts).join() === 'plans,mealDay', JSON.stringify(facts));
+    await v.page.click('text=Activer les rappels'); await v.page.waitForSelector('text=Envoyer un test', { timeout: 5000 });
+    const subc = calls.find(c => c.path === '/push/subscribe');
+    assert(calls[0].path === '/push/key' && subc && /^[0-9a-f]{32}$/.test(subc.body.pid) && subc.body.tz === 'Europe/Paris' && subc.body.sub.endpoint.startsWith('https://fcm.googleapis.com/')
+      && subc.body.prefs.seances.on && subc.body.prefs.seances.h === 8 && subc.body.prefs.repas.on && subc.body.prefs.repas.h === 21 && subc.body.plans[facts.f] === 1,
+      'abonnement : ' + JSON.stringify(subc));
+    assert(!/pâtes|desc|glucides|sessions|meals/.test(JSON.stringify(subc.body)), 'aucun contenu de repas ni de séance envoyé');
+    // Réglages : heure du repas, séances coupées
+    await v.page.selectOption('select[aria-label="Heure du rappel des repas"]', '20'); await v.page.waitForTimeout(300);
+    await v.page.uncheck('input[aria-label="Rappel des séances prévues"]'); await v.page.waitForTimeout(300);
+    const states = calls.filter(c => c.path === '/push/state');
+    assert(states.length === 2 && states[0].body.prefs.repas.h === 20 && states[1].body.prefs.seances.on === false && states[1].body.pid === subc.body.pid, 'états : ' + JSON.stringify(states.map(s => s.body && s.body.prefs)));
+    await v.page.click('text=Envoyer un test'); await v.page.waitForTimeout(300);
+    assert(calls.some(c => c.path === '/push/test' && c.body.pid === subc.body.pid), 'test envoyé');
+    await v.page.click('text=Désactiver les rappels'); await v.page.waitForSelector('text=Activer les rappels', { timeout: 5000 });
+    const end = await v.page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem('triseason_push')), unsub: window.__unsub }));
+    assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === subc.body.pid) && end.saved.on === false && !end.saved.pid && end.unsub === 1, 'désactivation : ' + JSON.stringify(end));
+    for (let i = 0; i < 5; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
+    await v.page.waitForTimeout(300);
+    const hiddenAgain = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, flag: (TS.getData().profile || {}).beta_rappels }));
+    assert(hiddenAgain.hidden && hiddenAgain.flag === false, 'masquée de nouveau : ' + JSON.stringify(hiddenAgain));
+    assert(!v.errors.length, v.errors[0]);
+    assert(card.overflow <= 0, 'défilement horizontal : ' + card.overflow);
+    await v.ctx.close();
+  });
+
+  await test('Rappels : une carte cachée le reste pour un autre compte, même si la page est ouverte avec #rappels', async () => {
+    const v = await newUser();
+    await v.page.goto(`${BASE}/profile.html#rappels`); await v.page.waitForTimeout(800);
+    const r = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, visible: document.getElementById('rappels').offsetParent !== null }));
+    await v.ctx.close();
+    assert(r.hidden && !r.visible, 'carte visible sans le geste : ' + JSON.stringify(r));
+  });
+
+  await test('Rappels : la déconnexion prévient le serveur et efface les réglages de l’appareil', async () => {
+    const v = await newUser();
+    const calls = [];
+    await v.ctx.route(/workers\.dev\/push\//, r => { const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
+      if (r.request().method() !== 'OPTIONS') calls.push({ path: new URL(r.request().url()).pathname, body: JSON.parse(r.request().postData() || 'null') });
+      r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' }); });
+    await v.page.goto(`${BASE}/profile.html#parametres`); await v.page.waitForTimeout(700);
+    await v.page.evaluate(() => localStorage.setItem('triseason_push', JSON.stringify({ on: true, pid: 'f'.repeat(32), ep: 'x' })));
+    await v.page.evaluate(() => TS_logout()); await v.page.waitForTimeout(600);
+    assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === 'f'.repeat(32)), 'serveur prévenu : ' + JSON.stringify(calls));
+    const left = await v.page.evaluate(() => localStorage.getItem('triseason_push'));
+    assert(left === null, 'réglages effacés : ' + left);
+    await v.ctx.close();
+  });
+
+  await test('Rappels : un autre compte sur le même appareil : le serveur oublie l’appareil de l’ancien compte', async () => {
+    const v = await newUser();
+    const calls = [];
+    await v.ctx.addInitScript(() => { if (!sessionStorage.getItem('__push')) { sessionStorage.setItem('__push', '1');
+      localStorage.setItem('triseason_push', JSON.stringify({ on: true, pid: 'e'.repeat(32), ep: 'x' })); } });
+    await v.ctx.route(/workers\.dev\/push\//, r => { const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
+      if (r.request().method() !== 'OPTIONS') calls.push({ path: new URL(r.request().url()).pathname, body: JSON.parse(r.request().postData() || 'null') });
+      r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' }); });
+    v.setUid('autre');
+    await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1000);
+    const left = await v.page.evaluate(() => localStorage.getItem('triseason_push'));
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === 'e'.repeat(32)), 'serveur prévenu : ' + JSON.stringify(calls));
+    assert(left === null, 'réglages de l’ancien compte effacés : ' + left);
+  });
+
+  await test('Rappels : la page des clés fabrique des clés que le serveur sait utiliser', async () => {
+    const w = await import('../server/worker.js');
+    const kit = await rappelsKit();
+    const v = await newUser({ uid: null });
+    await v.page.goto(`${BASE}/tools/server/cles-rappels.html`); await v.page.waitForTimeout(300);
+    assert(await v.page.locator('#out').isHidden(), 'clés cachées avant le clic');
+    await v.page.click('#make'); await v.page.waitForFunction(() => document.getElementById('pub').value.length > 20, null, { timeout: 5000 });
+    const keys = await v.page.evaluate(() => ({ pub: document.getElementById('pub').value, priv: document.getElementById('priv').value }));
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    const pubBytes = Buffer.from(keys.pub, 'base64url'), privBytes = Buffer.from(keys.priv, 'base64url');
+    assert(pubBytes.length === 65 && pubBytes[0] === 4 && privBytes.length === 32, `tailles : ${pubBytes.length} / ${privBytes.length}`);
+    const realFetch = globalThis.fetch; let seen;
+    globalThis.fetch = async (url, init) => { seen = init; return new Response(null, { status: 201 }); };
+    try {
+      const r = await w.sendPush({ VAPID_PUBLIC_KEY: keys.pub, VAPID_PRIVATE_KEY: keys.priv }, kit.sub(), { title: 'ORKA', body: 'essai' });
+      const jwt = await kit.verifyJwt(seen.headers.Authorization, keys.pub);
+      assert(r.ok && jwt.ok && jwt.same, 'envoi avec les clés de la page : ' + JSON.stringify([r, jwt.ok]));
+      assert((await kit.decrypt(seen.body)).body === 'essai', 'message déchiffré');
+    } finally { globalThis.fetch = realFetch; }
+    const policy = readFileSync(join(ROOT, 'confidentialite.html'), 'utf8');
+    assert(/id="rappels"/.test(policy) && /Rappels sur ton téléphone/.test(policy) && /aucune donnée de santé/i.test(policy), 'politique de confidentialité à jour');
   });
 
   await test('Nutrition : ravitaillement avec glucides au choix (gels, barres…)', async () => {
