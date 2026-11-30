@@ -3392,6 +3392,27 @@ async function main() {
     assert(hint === 1, 'aide « ajoute la marque » : ' + hint);
   });
 
+  await test('Nutrition : une recherche d’aliments lente ne remplace pas les résultats de la recherche suivante', async () => {
+    const v = await newUser();
+    const nutr = { carbohydrates_100g: 10, proteins_100g: 1, fat_100g: 1, 'energy-kcal_100g': 60 };
+    await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, async r => {
+      const q = decodeURIComponent((r.request().url().match(/[?&]q=([^&]*)/) || [])[1] || '');
+      if (q === 'lent') await new Promise(res => setTimeout(res, 1800));
+      r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ products: [{ code: q === 'lent' ? '1' : '2', product_name: q === 'lent' ? 'Produit lent' : 'Produit rapide', brands: 'Marque', nutriments: nutr }] }) });
+    });
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(700);
+    await v.page.evaluate(() => openMealModal());
+    await v.page.fill('#off_q', 'lent'); await v.page.click('text=Chercher');
+    await v.page.fill('#off_q', 'rapide'); await v.page.click('text=Chercher');
+    await v.page.waitForSelector('.off-item', { timeout: 8000 });
+    await v.page.waitForTimeout(2500);
+    const names = await v.page.$$eval('.off-item', els => els.map(e => e.textContent));
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    assert(names.length === 1 && /Produit rapide/.test(names[0]), 'résultats après les deux recherches : ' + JSON.stringify(names));
+  });
+
   await browser.close();
   server.close();
 

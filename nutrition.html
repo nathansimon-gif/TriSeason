@@ -983,6 +983,7 @@ const OFF_BASE = 'https://world.openfoodfacts.org';
 const OFF_FIELDS = 'code,product_name,product_name_fr,generic_name,brands,nutriments,serving_quantity';
 let mealProducts = [];   // produits du repas en cours de saisie
 let offFound = [];       // derniers résultats affichés
+let offSeq = 0;          // numéro de la dernière recherche : une réponse plus lente d'une recherche précédente ne doit pas écraser la nouvelle
 
 function offNum(v) { const n = parseFloat(v); return isFinite(n) && n >= 0 ? n : null; }
 
@@ -1032,6 +1033,7 @@ async function offSearch() {
   const q = document.getElementById('off_q').value.trim();
   if (!q) { document.getElementById('off_q').focus(); return; }
   if (/^\d{8,14}$/.test(q)) return offLookup(q);
+  const seq = ++offSeq;
   offStatus('<span class="spinner"></span>Recherche…');
   try {
     // Par le serveur ORKA s'il est en place (nouvelle recherche, plus rapide),
@@ -1048,13 +1050,15 @@ async function offSearch() {
     // La nouvelle recherche d'Open Food Facts ne donne plus les valeurs nutritionnelles
     // (champ « nutriments » vide) : on les lit produit par produit, par code-barres.
     // Les produits qui ont une marque passent avant ceux qui n'ont que « Jambon » (douze seulement sont complétés)
+    if (seq !== offSeq) return;
     const raw = (data.products || []).slice().sort((a, b) => offDetail(b) - offDetail(a));
     const list = await offWithNutrients(raw);
+    if (seq !== offSeq) return;
     const seen = new Set();
     offFound = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
       .filter(x => { const k = [x.name, x.brand, x.pack, Math.round(x.kcal)].join('|').toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, 8);
     renderOffResults(q);
-  } catch (e) { offStatus(OFF_ERROR); }
+  } catch (e) { if (seq === offSeq) offStatus(OFF_ERROR); }
 }
 
 // Plus un produit est détaillé (marque, poids du paquet), plus il passe haut dans la liste
@@ -1080,15 +1084,17 @@ async function offWithNutrients(products) {
 }
 
 async function offLookup(code) {
+  const seq = ++offSeq;
   offStatus('<span class="spinner"></span>Recherche du code-barres ' + code + '…');
   try {
     const data = await offFetch(OFF_BASE + '/api/v2/product/' + encodeURIComponent(code) + '.json?fields=' + OFF_FIELDS);
+    if (seq !== offSeq) return;
     const p = data && data.status === 1 ? offProduct({ code, ...data.product }) : null;
     offFound = p ? [p] : [];
     if (!p) { offStatus('Produit inconnu ou sans valeurs nutritionnelles (code ' + code + '). Écris-le dans la description ou saisis les macros.'); return; }
     renderOffResults(code);
     selectOffProduct(0);
-  } catch (e) { offStatus(OFF_ERROR); }
+  } catch (e) { if (seq === offSeq) offStatus(OFF_ERROR); }
 }
 
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
