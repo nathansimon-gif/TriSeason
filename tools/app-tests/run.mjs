@@ -3370,6 +3370,28 @@ async function main() {
     assert(asked.filter(u => /api\/v2\/product/.test(u)).length === 3, 'lectures par code-barres : ' + asked.join(' | '));
   });
 
+  await test('Nutrition : dans la recherche, les produits avec une marque passent avant « Jambon » tout seul, les doublons sont réunis et une aide propose d’ajouter la marque', async () => {
+    const v = await newUser();
+    const nutr = { carbohydrates_100g: 1, proteins_100g: 20, fat_100g: 4, 'energy-kcal_100g': 120 };
+    await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, r => {
+      const cors = { 'Access-Control-Allow-Origin': '*' };
+      r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ products: [
+        { code: '1', product_name: 'Jambon', brands: '', nutriments: nutr },
+        { code: '2', product_name: 'Jambon', brands: '', nutriments: nutr },
+        { code: '3', product_name: 'Jambon cuit supérieur', brands: 'xx:Herta', quantity: '140 g', nutriments: nutr }] }) });
+    });
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(700);
+    await v.page.evaluate(() => openMealModal());
+    await v.page.fill('#off_q', 'jambon'); await v.page.click('text=Chercher');
+    await v.page.waitForSelector('.off-item', { timeout: 8000 });
+    const names = await v.page.$$eval('.off-item', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    const hint = await v.page.locator('#off_results .off-status').count();
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    assert(names.length === 2 && /^Jambon cuit supérieur – Herta – 140 g/.test(names[0]) && /^Jambon 1 g/.test(names[1]), 'produits affichés : ' + JSON.stringify(names));
+    assert(hint === 1, 'aide « ajoute la marque » : ' + hint);
+  });
+
   await browser.close();
   server.close();
 
