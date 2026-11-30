@@ -158,6 +158,10 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   `.spinner` = roue en ligne (imports, recherche d'aliments, boutons Strava).
 - **Fenêtres** (`.modal-overlay.open`, `html.ms-open`, `#consentGate`) : la page de derrière est figée (`initScrollLock` / `syncScrollLock`, app.js, `html.modal-lock`)
   et revient à sa position à la fermeture.
+- **Barre d'état iPhone** : `apple-mobile-web-app-status-bar-style` = `default` dans les pages de l'appli (jamais `black-translucent` : depuis
+  iOS 26.1 le système y ajoute un flou que le CSS ne peut pas retirer, le haut de la barre ORKA devenait flou) ; la page commence sous la
+  barre (`env(safe-area-inset-top)` vaut 0) et `theme-color` (`theme.js`) donne sa couleur. iOS garde ce réglage à l'installation : retirer l'icône
+  de l'écran d'accueil et la rajouter.
 - **Téléphone** : champs de saisie à 16 px sur écran tactile (sinon l'iPhone zoome
   tout seul), `body { overflow-x: clip }` et fenêtres `.modal` en `overflow-x: hidden` :
   ne pas réintroduire de défilement horizontal (la liste des séances est en lignes, `.ses-row`, sans tableau).
