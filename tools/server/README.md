@@ -16,8 +16,9 @@ Pour Strava et Open Food Facts il n'enregistre rien et ne lit aucune séance : c
 sont les navigateurs des utilisateurs qui lisent leurs séances chez Strava. Pour les
 rappels, il garde seulement, par appareil qui les a activés : un identifiant aléatoire,
 l'adresse de notification du téléphone, les heures choisies, les dates où une séance est
-prévue (sans détail) et le dernier jour où un repas a été noté. Jamais une séance ni un
-repas. Fiche effacée à la désactivation, à la déconnexion, ou après 60 jours sans ouvrir ORKA.
+prévue (sans détail), le dernier jour où un repas a été noté, les dates des courses à venir,
+le nombre de séances sans ressenti, le matériel proche de son seuil (identifiant, état et
+sport, sans le nom) et les mois avec des séances. Jamais une séance, un repas ni un nom. Fiche effacée à la désactivation, à la déconnexion, ou après 60 jours sans ouvrir ORKA.
 
 Fichier à copier : `worker.js`. Test automatique : dans `tools/app-tests`
 (« Serveur ORKA… »).
@@ -94,8 +95,19 @@ Tant que ces réglages manquent, la carte « Rappels » de Profil → Paramètre
    Partager → Sur l'écran d'accueil), l'ouvrir depuis l'icône, Profil → Paramètres → Rappels → **Activer**,
    autoriser les notifications, puis **Envoyer un test**.
 
-Les rappels : séances prévues du jour (8 h par défaut), repas du soir si rien n'est noté (21 h par défaut).
-Un rappel manqué reste envoyable 3 heures après son heure. Chacun a ses heures, modifiables par la personne.
+Les six rappels (heure par défaut, en heure locale de la personne) :
+
+| Rappel | Quand |
+|---|---|
+| Séances prévues du jour | 8 h, s'il y en a une |
+| Repas du jour | 21 h, si aucun repas n'est noté aujourd'hui |
+| Course dans 7 jours | 8 h, le matin du jour J-7 |
+| Ressenti à noter | 10 h, le lendemain de la dernière séance quand 5 séances des 30 derniers jours n'ont pas de ressenti, au plus tous les 14 jours |
+| Équipement | 9 h, quand un équipement passe à « proche de son seuil » ou « seuil atteint » (ce qui l'était déjà à l'activation ne déclenche rien) |
+| Résumé du mois | 8 h le 1er du mois, si le mois écoulé a des séances |
+
+Un rappel manqué reste envoyable 3 heures après son heure. La personne règle l'heure des rappels
+séances, repas, course et résumé ; le ressenti et l'équipement ont une heure fixe.
 
 ## Limites à connaître
 - **Strava** : 10 utilisateurs connectés possibles tout de suite. Au-delà, faire

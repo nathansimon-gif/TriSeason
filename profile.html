@@ -630,6 +630,15 @@ window.addEventListener('triseason:update', () => { if (!rappelsBusy && rappelsA
 
 // ── Rappels (notifications sur ce téléphone) ─────────────────────────────────
 let rappelsBusy = '';
+// Les six rappels : hours = heures proposées (sans : heure fixe)
+const REMINDER_ROWS = [
+  { key: 'seances', label: 'Séances prévues du jour', sub: 'Le matin, quand tu as une séance prévue', hours: [5, 12] },
+  { key: 'repas', label: 'Repas du jour', sub: 'Le soir, si tu n’as rien noté', hours: [17, 23] },
+  { key: 'courses', label: 'Course dans 7 jours', sub: 'Un rappel une semaine avant une course', hours: [5, 12] },
+  { key: 'ressenti', label: 'Ressenti à noter', sub: 'Quand 5 séances n’en ont pas, au plus tous les 14 jours', hours: null },
+  { key: 'materiel', label: 'Équipement', sub: 'Quand tes chaussures ou ton vélo approchent de leur seuil de kilomètres', hours: null },
+  { key: 'resume', label: 'Résumé du mois', sub: 'Le 1er du mois, quand ton résumé est prêt', hours: [5, 12] },
+];
 function rappelsHours(from, to, cur) {
   let o = '';
   for (let h = from; h <= to; h++) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} h</option>`;
@@ -654,22 +663,20 @@ function renderRappels() {
   }
   if (!p.on) {
     const blocked = TS.pushPermission() === 'denied';
-    body.innerHTML = `<div class="strava-note">Un petit rappel sur ce téléphone : tes séances prévues le matin, tes repas le soir.
-        Rien n’est envoyé tant que tu ne les actives pas.</div>
+    body.innerHTML = `<div class="strava-note">Des rappels sur ce téléphone : tes séances du jour, tes repas, tes courses, ton ressenti, ton équipement et ton résumé du mois.
+        Tu choisis lesquels. Rien n’est envoyé tant que tu ne les actives pas.</div>
       ${blocked ? '<div class="strava-note" style="margin-top:10px;color:var(--text)">Les notifications sont bloquées pour ORKA : autorise-les dans les réglages du téléphone, puis reviens ici.</div>' : ''}
       <div class="strava-actions"><button class="btn btn--primary btn--sm" onclick="rappelsEnable()" ${rappelsBusy ? 'disabled' : ''}>${spin || 'Activer les rappels'}</button></div>
       <div class="strava-note" style="margin-top:12px">Pour envoyer les rappels, ORKA transmet à son serveur : un identifiant aléatoire, l’adresse de notification de ce téléphone,
-        les heures choisies, les dates où une séance est prévue (sans détail) et le dernier jour où tu as noté un repas.
-        Aucune séance, aucun repas, aucune donnée de santé. <a href="confidentialite.html#rappels" style="color:var(--accent)">Détails</a></div>`;
+        les heures choisies, les dates de tes séances prévues et de tes courses à venir, le dernier jour où tu as noté un repas, le nombre de séances sans ressenti,
+        le matériel proche de son seuil et les mois où tu as des séances. Aucune séance, aucun repas, aucune donnée de santé. <a href="confidentialite.html#rappels" style="color:var(--accent)">Détails</a></div>`;
     return;
   }
-  body.innerHTML = `
-    <div class="set-row"><span>Séances prévues du jour<small>Un rappel le matin quand tu as une séance prévue</small></span>
-      <span class="rem-ctl"><select aria-label="Heure du rappel des séances" onchange="rappelsHour('seances', this.value)">${rappelsHours(5, 12, p.seances.h)}</select>
-      <input type="checkbox" aria-label="Rappel des séances prévues" ${p.seances.on ? 'checked' : ''} onchange="rappelsToggle('seances', this.checked)"></span></div>
-    <div class="set-row"><span>Repas du jour<small>Un rappel le soir si tu n’as rien noté</small></span>
-      <span class="rem-ctl"><select aria-label="Heure du rappel des repas" onchange="rappelsHour('repas', this.value)">${rappelsHours(17, 23, p.repas.h)}</select>
-      <input type="checkbox" aria-label="Rappel des repas" ${p.repas.on ? 'checked' : ''} onchange="rappelsToggle('repas', this.checked)"></span></div>
+  const rows = REMINDER_ROWS.map(r => `
+    <div class="set-row"><span>${r.label}<small>${r.sub}</small></span>
+      <span class="rem-ctl">${r.hours ? `<select aria-label="Heure du rappel : ${r.label}" onchange="rappelsHour('${r.key}', this.value)">${rappelsHours(r.hours[0], r.hours[1], p[r.key].h)}</select>` : ''}
+      <input type="checkbox" aria-label="Rappel : ${r.label}" ${p[r.key].on ? 'checked' : ''} onchange="rappelsToggle('${r.key}', this.checked)"></span></div>`).join('');
+  body.innerHTML = `${rows}
     <div class="strava-actions">
       <button class="btn btn--sm" onclick="rappelsTest()" ${rappelsBusy ? 'disabled' : ''}>${spin || 'Envoyer un test'}</button>
       <button class="btn btn--ghost btn--sm" onclick="rappelsDisable()" ${rappelsBusy ? 'disabled' : ''}>Désactiver les rappels</button>

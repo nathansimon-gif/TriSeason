@@ -902,6 +902,44 @@ async function main() {
       status = 201;
       env = await fresh({ seances: on(8), repas: off });
       assert((await call(env, '/push/unsubscribe', { pid: PID })).status === 200 && env.NOTIF.m.size === 0, 'désabonnement');
+      // Course dans 7 jours : 8 h le matin du jour J-7, seulement ce jour-là
+      const on8 = { courses: on(8) }, rem = (e) => w.runReminders(e, new Date('2026-12-06T07:10:00Z'));
+      env = await fresh({ ...on8 }, { races: ['2026-12-13'] });
+      pushes.length = 0;
+      assert((await rem(env)).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Ta course est dans 7 jours.' && (await kit.decrypt(pushes[0].init.body)).url === 'competitions.html', 'course dans 7 jours');
+      env = await fresh({ ...on8 }, { races: ['2026-12-14', '2026-12-12'] });
+      assert((await rem(env)).sent === 0, 'pas à J-7 : aucun rappel');
+      // Ressenti : le lendemain de la dernière séance quand 5 n'ont pas de ressenti, puis au plus tous les 14 jours
+      env = await fresh({ ressenti: on(10) }, { unfelt: { n: 5, day: '2026-12-01' } });
+      assert((await w.runReminders(env, new Date('2026-12-01T09:10:00Z'))).sent === 0, 'ressenti : pas le jour même');
+      pushes.length = 0;
+      assert((await w.runReminders(env, new Date('2026-12-02T09:10:00Z'))).sent === 1 && /^5 séances n’ont pas de ressenti/.test((await kit.decrypt(pushes[0].init.body)).body), 'ressenti : le lendemain');
+      assert((await w.runReminders(env, new Date('2026-12-10T09:10:00Z'))).sent === 0, 'ressenti : pas avant 14 jours');
+      assert((await w.runReminders(env, new Date('2026-12-17T09:10:00Z'))).sent === 1, 'ressenti : 15 jours après');
+      env = await fresh({ ressenti: on(10) }, { unfelt: { n: 4, day: '2026-12-01' } });
+      assert((await w.runReminders(env, new Date('2026-12-02T09:10:00Z'))).sent === 0, 'ressenti : 4 séances seulement');
+      // Matériel : seulement les nouveaux passages ; ce qui l'était déjà à l'activation ne déclenche rien
+      env = await fresh({ materiel: on(9) }, { gear: ['g1:near:run'] });
+      const mat = (d) => w.runReminders(env, new Date(d));
+      assert((await mat('2026-12-02T08:10:00Z')).sent === 0, 'matériel : déjà proche à l’activation');
+      assert((await call(env, '/push/state', { pid: PID, gear: ['g1:near:run', 'g1:over:run'] })).status === 200, 'état matériel');
+      pushes.length = 0;
+      assert((await mat('2026-12-02T08:10:00Z')).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Tes chaussures ont atteint leur seuil de kilomètres.', 'matériel : seuil atteint');
+      assert((await mat('2026-12-03T08:10:00Z')).sent === 0, 'matériel : une seule fois');
+      await call(env, '/push/state', { pid: PID, gear: ['g1:near:run', 'g1:over:run', 'g2:near:velo'] });
+      pushes.length = 0;
+      assert((await mat('2026-12-04T08:10:00Z')).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Ton vélo approche de son seuil de kilomètres.', 'matériel : un vélo approche');
+      // Résumé du mois : le 1er, si le mois écoulé a des séances (décembre → janvier compris)
+      env = await fresh({ resume: on(8) }, { months: ['2026-12', '2026-11'] });
+      pushes.length = 0;
+      assert((await w.runReminders(env, new Date('2026-12-01T07:10:00Z'))).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Ton résumé de novembre est prêt.' && (await kit.decrypt(pushes[0].init.body)).url === 'profile.html#resumes', 'résumé de novembre');
+      assert((await w.runReminders(env, new Date('2026-12-01T07:40:00Z'))).sent === 0, 'résumé : une seule fois');
+      assert((await w.runReminders(env, new Date('2026-12-02T07:10:00Z'))).sent === 0, 'résumé : seulement le 1er');
+      env = await fresh({ resume: on(8) }, { months: ['2026-10'] });
+      assert((await w.runReminders(env, new Date('2026-12-01T07:10:00Z'))).sent === 0, 'résumé : novembre sans séance');
+      env = await fresh({ resume: on(8) }, { months: ['2026-12'] });
+      pushes.length = 0;
+      assert((await w.runReminders(env, new Date('2027-01-01T07:10:00Z'))).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Ton résumé de décembre est prêt.', 'résumé de décembre en janvier');
       // Aucun contenu de santé dans ce que le serveur garde
       env = await fresh({ seances: on(8), repas: on(21) }, { plans: { '2026-12-01': 1 }, mealDay: '2026-12-01', sessions: [{ rpe: 9 }], meals: [{ desc: 'pâtes' }] });
       const kept = [...env.NOTIF.m.values()][0];
@@ -961,20 +999,30 @@ async function main() {
     assert(!card.hidden && /Activer les rappels/.test(card.text) && /Rien n’est envoyé tant que tu ne les actives pas/.test(card.text), 'carte : ' + card.text.slice(0, 160));
     assert(/identifiant aléatoire/.test(card.text) && /Aucune séance, aucun repas, aucune donnée de santé/.test(card.text), 'information avant l’activation');
     assert(!card.saved && !calls.length, 'rien n’est enregistré ni envoyé avant l’activation : ' + JSON.stringify(calls));
-    // Une séance prévue dans 3 jours et un repas noté aujourd'hui sont les deux seuls faits envoyés
-    const facts = await v.page.evaluate(() => { const d = TS.getData(), f = TS.localDateStr(new Date(Date.now() + 3 * 86400000));
+    // Les faits envoyés : séance prévue dans 3 jours, repas noté aujourd'hui, course dans 7 jours, 5 séances sans ressenti, matériel proche de son seuil, mois avec séances
+    const facts = await v.page.evaluate(() => { const d = TS.getData(), f = TS.localDateStr(new Date(Date.now() + 3 * 86400000)), r = TS.localDateStr(new Date(Date.now() + 7 * 86400000));
+      const back = n => TS.localDateStr(new Date(Date.now() - n * 86400000));
       d.plans = [{ id: 'p1', date: f, sport: 'run' }]; d.nutrition = { ...(d.nutrition || {}), meals: [{ id: 'm1', date: TS.localDateStr(), type: 'dejeuner', desc: 'pâtes', glucides: 80 }] };
-      TS.saveData(d); return { f, facts: TS.pushFacts() }; });
-    assert(facts.facts.plans[facts.f] === 1 && facts.facts.mealDay === await v.page.evaluate(() => TS.localDateStr()) && Object.keys(facts.facts).join() === 'plans,mealDay', JSON.stringify(facts));
+      d.competitions = [...(d.competitions || []), { id: 'c7', date: r, name: 'Course test', type: 'RUN', distance: '10' }];
+      for (let i = 1; i <= 5; i++) d.sessions.push({ id: 'sr' + i, date: back(i), sport: 'run', duration: 0.5, distance: 5 });   // sans ressenti
+      d.gear = [{ id: 'g1', sport: 'run', name: 'Paire test', start: back(60), alert_km: 100 }];
+      TS.saveData(d); return { f, r, y: back(1), today: TS.localDateStr(), facts: TS.pushFacts() }; });
+    const F = facts.facts;
+    assert(Object.keys(F).join() === 'plans,mealDay,races,unfelt,gear,months', JSON.stringify(F));
+    assert(F.plans[facts.f] === 1 && F.mealDay === facts.today && F.races.join() === facts.r, 'plans, repas, courses : ' + JSON.stringify(F));
+    assert(F.unfelt.n === 5 && F.unfelt.day === facts.y && /^g1:(near|over):run$/.test(F.gear.join()) && F.months[0] === facts.today.slice(0, 7), 'ressenti, matériel, mois : ' + JSON.stringify(F));
     await v.page.click('text=Activer les rappels'); await v.page.waitForSelector('text=Envoyer un test', { timeout: 5000 });
+    assert(await v.page.locator('#rappels .set-row').count() === 6 && await v.page.locator('#rappels select').count() === 4, 'six rappels dont quatre avec une heure');
     const subc = calls.find(c => c.path === '/push/subscribe');
     assert(calls[0].path === '/push/key' && subc && /^[0-9a-f]{32}$/.test(subc.body.pid) && subc.body.tz === 'Europe/Paris' && subc.body.sub.endpoint.startsWith('https://fcm.googleapis.com/')
-      && subc.body.prefs.seances.on && subc.body.prefs.seances.h === 8 && subc.body.prefs.repas.on && subc.body.prefs.repas.h === 21 && subc.body.plans[facts.f] === 1,
+      && Object.keys(subc.body.prefs).join() === 'seances,repas,courses,ressenti,materiel,resume'
+      && [['seances', 8], ['repas', 21], ['courses', 8], ['ressenti', 10], ['materiel', 9], ['resume', 8]].every(([k, h]) => subc.body.prefs[k].on && subc.body.prefs[k].h === h) && subc.body.plans[facts.f] === 1
+      && subc.body.races.join() === facts.r && subc.body.unfelt.n === 5,
       'abonnement : ' + JSON.stringify(subc));
-    assert(!/pâtes|desc|glucides|sessions|meals/.test(JSON.stringify(subc.body)), 'aucun contenu de repas ni de séance envoyé');
+    assert(!/pâtes|desc|glucides|sessions|meals|Paire test|Course test|10 km/.test(JSON.stringify(subc.body)), 'aucun contenu de repas, de séance, de course ni de matériel envoyé : ' + JSON.stringify(subc.body));
     // Réglages : heure du repas, séances coupées
-    await v.page.selectOption('select[aria-label="Heure du rappel des repas"]', '20'); await v.page.waitForTimeout(300);
-    await v.page.uncheck('input[aria-label="Rappel des séances prévues"]'); await v.page.waitForTimeout(300);
+    await v.page.selectOption('select[aria-label="Heure du rappel : Repas du jour"]', '20'); await v.page.waitForTimeout(300);
+    await v.page.uncheck('input[aria-label="Rappel : Séances prévues du jour"]'); await v.page.waitForTimeout(300);
     const states = calls.filter(c => c.path === '/push/state');
     assert(states.length === 2 && states[0].body.prefs.repas.h === 20 && states[1].body.prefs.seances.on === false && states[1].body.pid === subc.body.pid, 'états : ' + JSON.stringify(states.map(s => s.body && s.body.prefs)));
     await v.page.click('text=Envoyer un test'); await v.page.waitForTimeout(300);
