@@ -158,7 +158,7 @@ Les cases cochées passent dans « Fait » en bas de page.
 
 | Date | PR | Quoi |
 |---|---|---|
-| 30/11/2026 | — | **Recherche d'aliments : noms plus précis.** Les résultats s'écrivent comme sur Open Food Facts : « nom – marque – poids » (« Jambon à l'étouffée sans nitrite – HERTA – 140 g »), jusqu'à 2 marques (sauf si déjà dans le nom), le nom générique en secours, texte un peu plus grand. Dans le repas, seule la 1re marque est écrite |
+| 30/11/2026 | #111 | **Recherche d'aliments : noms plus précis.** Les résultats s'écrivent comme sur Open Food Facts : « nom – marque – poids » (« Jambon à l'étouffée sans nitrite – HERTA – 140 g »), jusqu'à 2 marques (sauf si déjà dans le nom), le nom générique en secours, texte un peu plus grand. Dans le repas, seule la 1re marque est écrite |
 | 29/11/2026 | #110 | **Dashboard : kilomètres de la semaine à une décimale.** Les tuiles de la semaine arrondissaient à l'entier au-dessus de 10 km (15,61 km → 16) ; elles montrent maintenant une décimale (15,6). Rappel de suivi reporté à mardi 1er/12 à 17 h |
 | 28/11/2026 | #109 | **Plus de message « Gardé sur ce téléphone · envoi… ».** L'envoi au cloud se fait toujours, mais sans pastille : les gens n'attendent plus la fin. Les autres messages restent (Enregistré, hors connexion, erreur, chargement) |
 | 25/11/2026 | #108 | **Recherche d'aliments : noms et marques de retour.** La nouvelle recherche d'Open Food Facts donnait des noms trop courts (« Andros ») et des marques précédées d'un code (« xx:andros ») ; l'appli prend maintenant le nom et la marque de la fiche complète du produit, retire le code devant la marque et ajoute le poids du paquet (« Compote · Andros · 800g ») pour distinguer les produits |
