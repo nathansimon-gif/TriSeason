@@ -1047,10 +1047,19 @@ async function offSearch() {
     } else data = await offFetch(direct, 3);
     // La nouvelle recherche d'Open Food Facts ne donne plus les valeurs nutritionnelles
     // (champ « nutriments » vide) : on les lit produit par produit, par code-barres.
-    const list = await offWithNutrients(data.products || []);
-    offFound = list.map(offProduct).filter(Boolean).slice(0, 8);
+    // Les produits qui ont une marque passent avant ceux qui n'ont que « Jambon » (douze seulement sont complétés)
+    const raw = (data.products || []).slice().sort((a, b) => offDetail(b) - offDetail(a));
+    const list = await offWithNutrients(raw);
+    const seen = new Set();
+    offFound = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
+      .filter(x => { const k = [x.name, x.brand, x.pack, Math.round(x.kcal)].join('|').toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, 8);
     renderOffResults(q);
   } catch (e) { offStatus(OFF_ERROR); }
+}
+
+// Plus un produit est détaillé (marque, poids du paquet), plus il passe haut dans la liste
+function offDetail(p) {
+  return (String(p.brand || p.brands || '').replace(/^[a-z]{2,3}:/i, '').trim() ? 2 : 0) + (String(p.pack || p.quantity || '').trim() ? 1 : 0);
 }
 
 // Complète les produits sans valeurs nutritionnelles (12 au plus, en parallèle).
@@ -1090,7 +1099,8 @@ function renderOffResults(q) {
     `<button type="button" class="off-item" id="off_item_${i}" onclick="selectOffProduct(${i})">
       <span>${escHtml(p.name)}${p.brand || p.pack ? ' <span class="off-item__brand">– ' + escHtml([p.brand, p.pack].filter(Boolean).join(' – ')) + '</span>' : ''}</span>
       <span class="off-item__macros">${Math.round(p.g)} g gluc. · ${Math.round(p.kcal)} kcal /100 g</span>
-    </button><div id="off_qty_${i}"></div>`).join('') + '</div>';
+    </button><div id="off_qty_${i}"></div>`).join('') + '</div>'
+    + (offFound.some(p => !p.brand) ? '<div class="off-status">Certains produits n’ont que leur nom dans Open Food Facts. Ajoute la marque pour être plus précis (« jambon herta »).</div>' : '');
 }
 
 function selectOffProduct(i) {
