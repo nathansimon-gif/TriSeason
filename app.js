@@ -4565,12 +4565,16 @@ function gearStats(data = getData(), today = localDateStr()) {
 // cet appareil, retirés à la déconnexion (le serveur oublie aussi l'appareil).
 const PUSH_KEY = 'triseason_push';            // { on, pid, ep, seances: { on, h }, repas: { on, h } }
 const PUSH_SENT_KEY = 'triseason_push_sent';  // dernier état envoyé au serveur : { hash, day }
-const PUSH_DEFAULTS = { on: false, pid: '', ep: '', seances: { on: true, h: 8 }, repas: { on: true, h: 21 } };
+// Les six rappels et leur heure par défaut (ressenti et matériel : heure fixe, non réglable dans l'appli)
+const PUSH_TYPES = { seances: 8, repas: 21, courses: 8, ressenti: 10, materiel: 9, resume: 8 };
+const PUSH_DEFAULTS = { on: false, pid: '', ep: '', ...Object.fromEntries(Object.entries(PUSH_TYPES).map(([k, h]) => [k, { on: true, h }])) };
 
 function pushPrefs() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(PUSH_KEY)) || {}; } catch {}
-  return { ...PUSH_DEFAULTS, ...s, seances: { ...PUSH_DEFAULTS.seances, ...(s.seances || {}) }, repas: { ...PUSH_DEFAULTS.repas, ...(s.repas || {}) } };
+  const out = { ...PUSH_DEFAULTS, ...s };
+  Object.keys(PUSH_TYPES).forEach(k => { out[k] = { ...PUSH_DEFAULTS[k], ...(s[k] || {}) }; });
+  return out;
 }
 function savePushPrefs(p) { try { localStorage.setItem(PUSH_KEY, JSON.stringify(p)); } catch {} }
 function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
@@ -4578,8 +4582,9 @@ function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' 
 function pushNeedsInstall() { return /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandaloneApp(); }
 function pushPermission() { return 'Notification' in window ? Notification.permission : 'denied'; }
 
-// Les deux faits envoyés au serveur : séances prévues (pas encore faites) des 30 prochains
-// jours, par date, et dernier jour où un repas a été noté.
+// Les faits sans contenu envoyés au serveur : séances prévues (pas encore faites) des 30 prochains jours par date,
+// dernier jour avec un repas noté, dates des courses des 14 prochains jours, nombre de séances des 30 derniers jours
+// sans ressenti (et la date de la dernière), matériel proche de son seuil (identifiant:état:sport), mois récents avec séances.
 function pushFacts(data = getData()) {
   const today = localDateStr(), last = localDateStr(new Date(Date.now() + 30 * 86400000));
   const st = planStatuses(data), plans = {};
@@ -4588,9 +4593,18 @@ function pushFacts(data = getData()) {
     if (pl.date >= today && pl.date <= last && s && (s.state === 'today' || s.state === 'upcoming')) plans[pl.date] = (plans[pl.date] || 0) + 1;
   });
   const days = ((data.nutrition || {}).meals || []).map(m => m.date).filter(d => d && d <= today).sort();
-  return { plans, mealDay: days.length ? days[days.length - 1] : '' };
+  const races = (data.competitions || []).map(c => c.date).filter(d => d && d >= today && d <= localDateStr(new Date(Date.now() + 14 * 86400000))).sort().slice(0, 8);
+  const shown = sportsShown(data), since = localDateStr(new Date(Date.now() - 30 * 86400000));
+  const unfeltDays = (data.sessions || []).filter(s => s.date && s.date >= since && s.date <= today && shown.includes(s.sport) && !s.sensation).map(s => s.date).sort();
+  const gs = gearStats(data, today);
+  const gear = (data.gear || []).filter(g => !g.stored && gs[g.id] && gs[g.id].active && (gs[g.id].state === 'near' || gs[g.id].state === 'over'))
+    .map(g => g.id + ':' + gs[g.id].state + ':' + g.sport).slice(0, 12);
+  return { plans, mealDay: days.length ? days[days.length - 1] : '', races,
+    unfelt: { n: unfeltDays.length, day: unfeltDays.length ? unfeltDays[unfeltDays.length - 1] : '' },
+    gear, months: monthsWithSessions(data).filter(m => m <= today.slice(0, 7)).slice(0, 4) };
 }
-const pushBody = p => ({ pid: p.pid, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, prefs: { seances: p.seances, repas: p.repas }, ...pushFacts() });
+const pushBody = p => ({ pid: p.pid, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  prefs: Object.fromEntries(Object.keys(PUSH_TYPES).map(k => [k, p[k]])), ...pushFacts() });
 
 async function serverGet(path) {
   const res = await fetch(TS_SERVER_URL + path);
@@ -4658,10 +4672,10 @@ async function pushEnsure() {
   await pushSyncState();
 }
 
-// Change les heures ou active/désactive un rappel : { seances: { on, h }, repas: { on, h } } (en partie).
+// Change les heures ou active/désactive un rappel : { seances: { on, h }, courses: { on }, … } (en partie).
 async function pushSetPrefs(patch) {
   const p = pushPrefs();
-  ['seances', 'repas'].forEach(k => { if (patch[k]) p[k] = { ...p[k], ...patch[k] }; });
+  Object.keys(PUSH_TYPES).forEach(k => { if (patch[k]) p[k] = { ...p[k], ...patch[k] }; });
   savePushPrefs(p);
   await pushSyncState(true);
 }

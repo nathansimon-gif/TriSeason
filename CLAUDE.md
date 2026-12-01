@@ -137,17 +137,19 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   la recherche Open Food Facts, et envoie les rappels (notifications). N'enregistre ni séance ni repas. Mise en place : son README.
 - **Rappels (notifications)**, facultatifs et **désactivés au départ** : `pushPrefs` / `pushEnable` / `pushDisable` /
   `pushSetPrefs` / `pushSyncState` / `pushTest` / `pushStop` (app.js), carte « Rappels » de Profil → Paramètres (`#rappels`,
-  `renderRappels`), `push` et `notificationclick` dans `sw.js`. Réglages de l'appareil dans `localStorage.triseason_push`
-  (`{on, pid, ep, seances: {on, h}, repas: {on, h}}`, effacés à la déconnexion et au changement de compte, `pushStop` prévient
-  le serveur). Le serveur ORKA (`tools/server/worker.js`, Cloudflare KV `NOTIF`, Cron toutes les 15 min) ne reçoit **jamais** de séance
-  ni de repas : seulement `pid` (aléatoire), adresse de notification, fuseau, heures, `plans` (date → nombre de séances prévues,
-  `pushFacts`) et `mealDay` (dernier jour avec un repas). Messages chiffrés (aes128gcm, RFC 8291) + VAPID, sans donnée de santé.
-  **Pendant les tests la carte est cachée à tout le monde** : 5 appuis rapides sur le mot « Apparence » (Profil → Paramètres) l'affichent ou la
+  `renderRappels`, `REMINDER_ROWS`), `push` et `notificationclick` dans `sw.js`. Réglages de l'appareil dans `localStorage.triseason_push`
+  (`{on, pid, ep, seances|repas|courses|ressenti|materiel|resume: {on, h}}`, effacés à la déconnexion et au changement de compte,
+  `pushStop` prévient le serveur). Six rappels (heures par défaut, `PUSH_TYPES`) : séances prévues du jour (8 h), repas du soir si rien n'est
+  noté (21 h), course dans 7 jours (8 h), ressenti (10 h, le lendemain de la dernière séance quand 5 séances des 30 derniers jours n'en ont pas,
+  au plus tous les 14 jours), équipement (9 h, seulement les nouveaux passages « proche du seuil » / « seuil atteint »), résumé du mois (8 h le 1er,
+  si le mois écoulé a des séances). Heures réglables sauf ressenti et équipement ; un rappel manqué reste envoyable 3 h.
+  Le serveur ORKA (`tools/server/worker.js`, Cloudflare KV `NOTIF`, Cron toutes les 15 min) ne reçoit **jamais** de séance, de repas ni de nom :
+  seulement `pid` (aléatoire), adresse de notification, fuseau, heures, et les faits de `pushFacts` : `plans` (date → nombre de séances prévues),
+  `mealDay`, `races` (dates), `unfelt` ({n, day}), `gear` (`id:état:sport`) et `months`. Messages chiffrés (aes128gcm, RFC 8291) + VAPID, sans donnée
+  de santé. **Pendant les tests la carte est cachée à tout le monde** : 5 appuis rapides sur le mot « Apparence » (Profil → Paramètres) l'affichent ou la
   masquent sur le compte (`data.profile.beta_rappels`, `rappelsAllowed` dans profile.html) ; à retirer quand les rappels sont ouverts à tous.
-  Heures par défaut : séances 8 h, repas 21 h ; un rappel manqué reste envoyable 3 h. Clés d'envoi fabriquées par
-  `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
-  README du serveur. Politique de confidentialité : section « Rappels sur ton téléphone ». À venir (deuxième étape) : J-7 des
-  courses (8 h), ressenti (J+1 de la 5e séance sans ressenti), équipement (au moment venu), résumé du mois (8 h le 1er), espace pro.
+  Clés d'envoi fabriquées par `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
+  README du serveur. Politique de confidentialité : section « Rappels sur ton téléphone ». À venir : espace pro (notification quand un pro ajoute quelque chose).
 - `auth-guard.js` : connexion Firebase, redirige vers `login.html` si personne
   n'est connecté. Pendant la vérification, `html.ts-boot` cache la page et un
   écran de démarrage (`#tsSplash`, visible après ~0,3 s) s'affiche.

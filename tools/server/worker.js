@@ -193,16 +193,32 @@ function clampInt(v, lo, hi, dflt) {
   v = Math.round(Number(v));
   return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
 }
+// Les six rappels : [heure minimum, heure maximum, heure par défaut]
+const PUSH_TYPES = { seances: [5, 12, 8], repas: [16, 23, 21], courses: [5, 12, 8], ressenti: [8, 20, 10], materiel: [8, 20, 9], resume: [5, 12, 8] };
 function cleanPrefs(p) {
   p = p || {};
-  const one = (v, dflt, lo, hi) => ({ on: !!(v && v.on), h: clampInt(v && v.h, lo, hi, dflt) });
-  return { seances: one(p.seances, 8, 4, 12), repas: one(p.repas, 21, 16, 23) };
+  const out = {};
+  Object.entries(PUSH_TYPES).forEach(([k, [lo, hi, dflt]]) => { out[k] = { on: !!(p[k] && p[k].on), h: clampInt(p[k] && p[k].h, lo, hi, dflt) }; });
+  return out;
 }
 function cleanPlans(p) {
   const out = {};
   Object.entries(p && typeof p === 'object' ? p : {}).slice(0, 40).forEach(([d, n]) => {
     if (DATE_RE.test(d)) out[d] = clampInt(n, 0, 9, 0);
   });
+  return out;
+}
+const GEAR_RE = /^[A-Za-z0-9_-]{1,40}:(near|over):(run|velo|nat)$/;
+const listOf = (a, ok, max) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && ok.test(x)).slice(0, max);
+// Les faits sans contenu envoyés par l'appli (seuls ceux présents dans la demande sont remplacés)
+function cleanFacts(b) {
+  const out = {};
+  if ('plans' in b) out.plans = cleanPlans(b.plans);
+  if (typeof b.mealDay === 'string') out.mealDay = DATE_RE.test(b.mealDay) ? b.mealDay : '';
+  if ('races' in b) out.races = listOf(b.races, DATE_RE, 8);
+  if ('unfelt' in b) { const u = b.unfelt || {}; out.unfelt = { n: clampInt(u.n, 0, 99, 0), day: DATE_RE.test(u.day) ? u.day : '' }; }
+  if ('gear' in b) out.gear = listOf(b.gear, GEAR_RE, 12);
+  if ('months' in b) out.months = listOf(b.months, /^\d{4}-\d{2}$/, 4);
   return out;
 }
 function cleanTz(tz) {
@@ -228,10 +244,12 @@ async function pushRoute(path, body, env) {
     const sub = cleanSub(body.sub);
     if (!sub) return { status: 400, body: { error: 'Adresse de notification refusée.' } };
     const old = JSON.parse((await env.NOTIF.get(key)) || 'null');
+    const same = old && old.sub && old.sub.endpoint === sub.endpoint;
+    const facts = { plans: {}, mealDay: '', races: [], unfelt: { n: 0, day: '' }, gear: [], months: [], ...cleanFacts(body) };
     await save({
-      sub, tz: cleanTz(body.tz), prefs: cleanPrefs(body.prefs), plans: cleanPlans(body.plans),
-      mealDay: DATE_RE.test(body.mealDay) ? body.mealDay : '',
-      sent: old && old.sub && old.sub.endpoint === sub.endpoint ? old.sent || {} : {}, at: Date.now(),
+      sub, tz: cleanTz(body.tz), prefs: cleanPrefs(body.prefs), ...facts,
+      // le matériel déjà proche de son seuil à l'activation ne déclenche pas de rappel : seulement les nouveaux passages
+      sent: same ? old.sent || {} : {}, sentGear: same && old.sentGear ? old.sentGear : facts.gear, at: Date.now(),
     });
     return { status: 200, body: { ok: true } };
   }
@@ -239,9 +257,8 @@ async function pushRoute(path, body, env) {
     const rec = JSON.parse((await env.NOTIF.get(key)) || 'null');
     if (!rec) return { status: 404, body: { error: 'Appareil inconnu.', code: 'unknown' } };
     if (body.prefs) rec.prefs = cleanPrefs(body.prefs);
-    if (body.plans) rec.plans = cleanPlans(body.plans);
-    if (typeof body.mealDay === 'string') rec.mealDay = DATE_RE.test(body.mealDay) ? body.mealDay : '';
     if (body.tz) rec.tz = cleanTz(body.tz);
+    Object.assign(rec, cleanFacts(body));
     rec.at = Date.now();
     await save(rec);
     return { status: 200, body: { ok: true } };
@@ -270,16 +287,54 @@ export function localParts(now, tz) {
   return { date: `${p.year}-${p.month}-${p.day}`, h: +p.hour, m: +p.minute };
 }
 
-// Message d'un rappel (jamais de contenu de santé), ou null s'il n'y a rien à rappeler.
-function reminderMessage(type, rec, date) {
+const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function addDays(date, n) {
+  const d = new Date(date + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+const GEAR_NEAR = { run: 'Tes chaussures approchent de leur seuil de kilomètres.', velo: 'Ton vélo approche de son seuil de kilomètres.', nat: 'Ta combinaison approche de son seuil de kilomètres.', many: 'Ton matériel approche de son seuil de kilomètres.' };
+const GEAR_OVER = { run: 'Tes chaussures ont atteint leur seuil de kilomètres.', velo: 'Ton vélo a atteint son seuil de kilomètres.', nat: 'Ta combinaison a atteint son seuil de kilomètres.', many: 'Ton matériel a atteint son seuil de kilomètres.' };
+
+// Un rappel dû : { msg, done(rec) } (jamais de contenu de santé dans le message), ou null s'il n'y a rien à rappeler.
+// done() note ce qui a été envoyé pour ne pas le renvoyer.
+function reminderFor(type, rec, date) {
+  const msg = (body, url, tag) => ({ title: 'ORKA', body, url, tag });
+  const daily = r => { r.sent[type] = date; };
   if (type === 'seances') {
     const n = (rec.plans || {})[date] || 0;
     if (!n) return null;
-    return { title: 'ORKA', body: n === 1 ? 'Tu as une séance prévue aujourd’hui.' : `Tu as ${n} séances prévues aujourd’hui.`, url: 'index.html', tag: 'seances' };
+    return { msg: msg(n === 1 ? 'Tu as une séance prévue aujourd’hui.' : `Tu as ${n} séances prévues aujourd’hui.`, 'index.html', 'seances'), done: daily };
   }
   if (type === 'repas') {
     if (rec.mealDay === date) return null;
-    return { title: 'ORKA', body: 'Pense à noter tes repas d’aujourd’hui.', url: 'nutrition.html', tag: 'repas' };
+    return { msg: msg('Pense à noter tes repas d’aujourd’hui.', 'nutrition.html', 'repas'), done: daily };
+  }
+  if (type === 'courses') {   // 7 jours avant une course
+    const n = (rec.races || []).filter(d => d === addDays(date, 7)).length;
+    if (!n) return null;
+    return { msg: msg(n === 1 ? 'Ta course est dans 7 jours.' : 'Tes courses sont dans 7 jours.', 'competitions.html', 'courses'), done: daily };
+  }
+  if (type === 'ressenti') {  // le lendemain de la 5e séance sans ressenti, au plus tous les 14 jours
+    const u = rec.unfelt || {};
+    if (!(u.n >= 5) || !u.day || u.day >= date) return null;
+    if (rec.sent.ressenti && daysBetween(rec.sent.ressenti, date) < 14) return null;
+    return { msg: msg(`${u.n} séances n’ont pas de ressenti : note-les en une minute.`, 'sessions.html', 'ressenti'), done: daily };
+  }
+  if (type === 'materiel') {  // au moment où un équipement approche de son seuil ou l'atteint
+    const sent = rec.sentGear || [];
+    const fresh = (rec.gear || []).filter(k => !sent.includes(k));
+    if (!fresh.length) return null;
+    const kinds = [...new Set(fresh.map(k => k.split(':')[2]))];
+    const text = (fresh.some(k => k.includes(':over:')) ? GEAR_OVER : GEAR_NEAR)[kinds.length === 1 ? kinds[0] : 'many'];
+    return { msg: msg(text, 'profile.html', 'materiel'), done: r => { r.sentGear = [...(r.sentGear || []), ...fresh].slice(-60); } };
+  }
+  if (type === 'resume') {    // le 1er du mois, si le mois écoulé a des séances
+    if (date.slice(8) !== '01') return null;
+    const prev = addDays(date, -1).slice(0, 7);
+    if (!(rec.months || []).includes(prev) || rec.sent.resume === prev) return null;
+    return { msg: msg(`Ton résumé de ${MONTHS_FR[Number(prev.slice(5)) - 1]} est prêt.`, 'profile.html#resumes', 'resume'), done: r => { r.sent.resume = prev; } };
   }
   return null;
 }
@@ -299,16 +354,16 @@ export async function runReminders(env, now = new Date()) {
       const lp = localParts(now, rec.tz || 'Europe/Paris');
       let dirty = false;
       rec.sent = rec.sent || {};
-      for (const type of ['seances', 'repas']) {
+      for (const type of Object.keys(PUSH_TYPES)) {
         const pref = (rec.prefs || {})[type];
         if (!pref || !pref.on || rec.sent[type] === lp.date) continue;
         const mins = lp.h * 60 + lp.m;
         if (mins < pref.h * 60 || mins >= (pref.h + PUSH_WINDOW_H) * 60) continue;
-        const msg = reminderMessage(type, rec, lp.date);
-        if (!msg) continue;
-        const r = await sendPush(env, rec.sub, msg);
+        const due = reminderFor(type, rec, lp.date);
+        if (!due) continue;
+        const r = await sendPush(env, rec.sub, due.msg);
         if (r.gone) { await env.NOTIF.delete(k.name); dirty = false; break; }
-        if (r.ok) { rec.sent[type] = lp.date; dirty = true; sent++; }
+        if (r.ok) { due.done(rec); dirty = true; sent++; }
       }
       if (dirty) await env.NOTIF.put(k.name, JSON.stringify(rec), { expirationTtl: PUSH_RECORD_DAYS * 86400 });
     }
