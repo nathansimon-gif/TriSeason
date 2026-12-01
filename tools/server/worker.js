@@ -320,7 +320,7 @@ function reminderFor(type, rec, date) {
     const u = rec.unfelt || {};
     if (!(u.n >= 5) || !u.day || u.day >= date) return null;
     if (rec.sent.ressenti && daysBetween(rec.sent.ressenti, date) < 14) return null;
-    return { msg: msg(`${u.n} séances n’ont pas de ressenti : note-les en une minute.`, 'sessions.html', 'ressenti'), done: daily };
+    return { msg: msg('Pense à noter ton ressenti sur tes dernières séances.', 'sessions.html', 'ressenti'), done: daily };
   }
   if (type === 'materiel') {  // au moment où un équipement approche de son seuil ou l'atteint
     const sent = rec.sentGear || [];

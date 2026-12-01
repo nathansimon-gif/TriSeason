@@ -2429,6 +2429,17 @@ const NEWS = [{
     + '<li>Les séances de musculation de Strava ou de ta montre sont maintenant importées.</li></ul>'
     + '<p class="news__note">Tu n’en fais pas ? Rien ne change : la musculation n’apparaît qu’à partir de ta première séance.</p>',
   action: { label: 'Ajouter une séance de musculation', href: 'sessions.html?nouvelle=muscu' },
+}, {
+  id: 'rappels',
+  skip: () => pushPrefs().on,                  // déjà activés sur cet appareil : rien à annoncer
+  dot: false,
+  title: 'Nouveau : les rappels',
+  html: '<p>ORKA peut maintenant t’envoyer des <b>rappels sur ton téléphone</b> : tes séances du jour, tes repas, tes courses, ton ressenti, ton équipement et ton résumé du mois.</p>'
+    + '<ul><li>Tu choisis lesquels, et à quelle heure.</li>'
+    + '<li>Ils sont désactivés tant que tu ne les actives pas.</li>'
+    + '<li>Sur iPhone, ajoute d’abord ORKA à l’écran d’accueil (Partager, puis « Sur l’écran d’accueil »).</li></ul>'
+    + '<p class="news__note">Tu les retrouves quand tu veux : Profil → Paramètres → Rappels.</p>',
+  action: { label: 'Régler mes rappels', href: 'profile.html#rappels' },
 }];
 function showNews() {
   if (!cloudLoaded || window.TS_LOGGED_OUT || document.getElementById('consentGate') || document.getElementById('newsModal')) return;
