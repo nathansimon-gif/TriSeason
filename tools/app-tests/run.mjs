@@ -119,7 +119,7 @@ function sampleData() {
   }
   const meals = [];
   for (let i = 1; i <= 30; i++) meals.push({ id: 'm' + i, date: day(-i), type: 'déjeuner', desc: 'riz + poulet', glucides: 150 + (i % 5) * 40, proteines: 40, lipides: 20 });
-  return { profile: { name: 'Test', fcmax: 190 }, weeks: {}, _migrated: true, news_seen: ['muscu', 'sports', 'orka'], weight: [{ date: day(-10), value: 70 }], records: [],
+  return { profile: { name: 'Test', fcmax: 190 }, weeks: {}, _migrated: true, news_seen: ['muscu', 'sports', 'orka', 'rappels'], weight: [{ date: day(-10), value: 70 }], records: [],
     competitions: [{ id: 'c1', date: day(-20), name: '10 km test', type: 'RUN', distance: '10', goal_time: '0:42:00', actual_time: '0:41:07' },
                    { id: 'c2', date: day(30), name: 'Triathlon test', type: 'TRI', distance: '51.5', goal_time: '2:30:00' }],
     sessions, nutrition: { meals, hydration: { [day(-1)]: 2000 }, fuel: [] } };
@@ -145,7 +145,7 @@ async function main() {
   // Ouvre un contexte « utilisateur connecté » avec des données de test.
   async function newUser({ uid = 'testeur', data = sampleData(), consent = true, external, ctxOpts = {} } = {}) {
     // Messages de nouveauté déjà vus, sauf si le test le précise (news_seen: [] pour les voir)
-    if (data && !('news_seen' in data)) data = { ...data, news_seen: ['muscu', 'sports', 'orka'] };
+    if (data && !('news_seen' in data)) data = { ...data, news_seen: ['muscu', 'sports', 'orka', 'rappels'] };
     // Résumé du mois déjà vu, sauf si le test le précise (month_seen: null pour le voir)
     if (data && !('month_seen' in data)) data = { ...data, month_seen: '9999-12' };
     // Questionnaire de bienvenue déjà vu, sauf si le test le précise (welcome_done: null pour le voir)
@@ -913,7 +913,7 @@ async function main() {
       env = await fresh({ ressenti: on(10) }, { unfelt: { n: 5, day: '2026-12-01' } });
       assert((await w.runReminders(env, new Date('2026-12-01T09:10:00Z'))).sent === 0, 'ressenti : pas le jour même');
       pushes.length = 0;
-      assert((await w.runReminders(env, new Date('2026-12-02T09:10:00Z'))).sent === 1 && /^5 séances n’ont pas de ressenti/.test((await kit.decrypt(pushes[0].init.body)).body), 'ressenti : le lendemain');
+      assert((await w.runReminders(env, new Date('2026-12-02T09:10:00Z'))).sent === 1 && (await kit.decrypt(pushes[0].init.body)).body === 'Pense à noter ton ressenti sur tes dernières séances.', 'ressenti : le lendemain');
       assert((await w.runReminders(env, new Date('2026-12-10T09:10:00Z'))).sent === 0, 'ressenti : pas avant 14 jours');
       assert((await w.runReminders(env, new Date('2026-12-17T09:10:00Z'))).sent === 1, 'ressenti : 15 jours après');
       env = await fresh({ ressenti: on(10) }, { unfelt: { n: 4, day: '2026-12-01' } });
@@ -987,13 +987,6 @@ async function main() {
       r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(u.pathname === '/push/key' ? { key: 'AQAB' } : { ok: true }) });
     });
     await v.page.goto(`${BASE}/profile.html#parametres`); await v.page.waitForTimeout(800);
-    // Pendant les tests, la carte est cachée à tout le monde : 5 appuis rapides sur « Apparence » l'affichent sur le compte
-    const hiddenAtStart = await v.page.evaluate(() => document.getElementById('rappels').hidden);
-    for (let i = 0; i < 4; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
-    const hiddenAfter4 = await v.page.evaluate(() => document.getElementById('rappels').hidden);
-    await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } }); await v.page.waitForTimeout(300);
-    const flag = await v.page.evaluate(() => (TS.getData().profile || {}).beta_rappels);
-    assert(hiddenAtStart && hiddenAfter4 && flag === true, `carte cachée au départ (${hiddenAtStart}), après 4 appuis (${hiddenAfter4}), compte bêta : ${flag}`);
     const card = await v.page.evaluate(() => { const c = document.getElementById('rappels');
       return { hidden: c.hidden, text: c.textContent.replace(/\s+/g, ' '), saved: localStorage.getItem('triseason_push'), overflow: document.documentElement.scrollWidth - innerWidth }; });
     assert(!card.hidden && /Activer les rappels/.test(card.text) && /Rien n’est envoyé tant que tu ne les actives pas/.test(card.text), 'carte : ' + card.text.slice(0, 160));
@@ -1012,7 +1005,7 @@ async function main() {
     assert(F.plans[facts.f] === 1 && F.mealDay === facts.today && F.races.join() === facts.r, 'plans, repas, courses : ' + JSON.stringify(F));
     assert(F.unfelt.n === 5 && F.unfelt.day === facts.y && /^g1:(near|over):run$/.test(F.gear.join()) && F.months[0] === facts.today.slice(0, 7), 'ressenti, matériel, mois : ' + JSON.stringify(F));
     await v.page.click('text=Activer les rappels'); await v.page.waitForSelector('text=Envoyer un test', { timeout: 5000 });
-    assert(await v.page.locator('#rappels .set-row').count() === 6 && await v.page.locator('#rappels select').count() === 4, 'six rappels dont quatre avec une heure');
+    assert(await v.page.locator('#rappels .set-row').count() === 6 && await v.page.locator('#rappels select').count() === 4 && await v.page.locator('#rappels input[role=switch]').count() === 6, 'six rappels avec un interrupteur, dont quatre avec une heure');
     const subc = calls.find(c => c.path === '/push/subscribe');
     assert(calls[0].path === '/push/key' && subc && /^[0-9a-f]{32}$/.test(subc.body.pid) && subc.body.tz === 'Europe/Paris' && subc.body.sub.endpoint.startsWith('https://fcm.googleapis.com/')
       && Object.keys(subc.body.prefs).join() === 'seances,repas,courses,ressenti,materiel,resume'
@@ -1030,21 +1023,44 @@ async function main() {
     await v.page.click('text=Désactiver les rappels'); await v.page.waitForSelector('text=Activer les rappels', { timeout: 5000 });
     const end = await v.page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem('triseason_push')), unsub: window.__unsub }));
     assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === subc.body.pid) && end.saved.on === false && !end.saved.pid && end.unsub === 1, 'désactivation : ' + JSON.stringify(end));
-    for (let i = 0; i < 5; i++) await v.page.click('#apparence .section-card__title', { position: { x: 8, y: 8 } });
-    await v.page.waitForTimeout(300);
-    const hiddenAgain = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, flag: (TS.getData().profile || {}).beta_rappels }));
-    assert(hiddenAgain.hidden && hiddenAgain.flag === false, 'masquée de nouveau : ' + JSON.stringify(hiddenAgain));
     assert(!v.errors.length, v.errors[0]);
     assert(card.overflow <= 0, 'défilement horizontal : ' + card.overflow);
     await v.ctx.close();
   });
 
-  await test('Rappels : une carte cachée le reste pour un autre compte, même si la page est ouverte avec #rappels', async () => {
-    const v = await newUser();
+  await test('Rappels : message d’annonce une seule fois, avec un lien vers la carte (Profil → Paramètres)', async () => {
+    const data = sampleData(); data.news_seen = ['muscu', 'sports', 'orka'];
+    const v = await newUser({ data });
+    await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1500);
+    const first = await v.page.evaluate(() => { const m = document.getElementById('newsModal'); return m && m.classList.contains('open') && { text: m.textContent.replace(/\s+/g, ' '), href: (m.querySelector('a.btn--primary') || {}).getAttribute('href') }; });
+    await v.page.click('#newsModal [data-close]'); await v.page.waitForTimeout(400);
+    await v.page.goto(`${BASE}/forme.html`); await v.page.waitForTimeout(1200);
+    const again = await v.page.evaluate(() => !!document.getElementById('newsModal'));
+    await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1200);
+    await Promise.all([v.page.waitForNavigation(), v.page.evaluate(() => { const m = document.getElementById('newsModal'); if (m) m.querySelector('a.btn--primary').click(); })]).catch(() => {});
+    const seen = await v.page.evaluate(() => TS.getData().news_seen);
+    // le lien : la carte Rappels, visible, dans l'onglet Paramètres
     await v.page.goto(`${BASE}/profile.html#rappels`); await v.page.waitForTimeout(800);
-    const r = await v.page.evaluate(() => ({ hidden: document.getElementById('rappels').hidden, visible: document.getElementById('rappels').offsetParent !== null }));
+    const card = await v.page.evaluate(() => ({ visible: document.getElementById('rappels').offsetParent !== null, params: !document.querySelector('[data-ptab-panel="parametres"]').hidden, text: document.getElementById('rappels').textContent }));
+    assert(!v.errors.length, v.errors[0]);
     await v.ctx.close();
-    assert(r.hidden && !r.visible, 'carte visible sans le geste : ' + JSON.stringify(r));
+    assert(first && /Nouveau : les rappels/.test(first.text) && first.href === 'profile.html#rappels' && /désactivés tant que tu ne les actives pas/.test(first.text), 'message : ' + JSON.stringify(first));
+    assert(!again && seen.includes('rappels'), 'une seule fois : ' + JSON.stringify({ again, seen }));
+    assert(card.visible && card.params && /Activer les rappels/.test(card.text) && !/bêta/i.test(card.text), 'carte visible pour tout le monde : ' + JSON.stringify(card).slice(0, 200));
+    // Rien à annoncer quand les rappels sont déjà activés sur l'appareil
+    const on = sampleData(); on.news_seen = ['muscu', 'sports', 'orka'];
+    const w = await newUser({ data: on });
+    await w.ctx.addInitScript(() => {
+      localStorage.setItem('triseason_push', JSON.stringify({ on: true, pid: 'd'.repeat(32), ep: 'x' }));
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });   // rappels vraiment actifs : autorisation donnée, abonnement présent
+      const sub = { endpoint: 'x', options: {}, toJSON() { return { endpoint: 'x', keys: { p256dh: 'a', auth: 'b' } }; } };
+      Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async () => sub } }), register: async () => ({}) }, configurable: true });
+    });
+    await w.ctx.route(/workers\.dev\/push\//, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' }, body: '{}' }));
+    await w.page.goto(`${BASE}/index.html`); await w.page.waitForTimeout(1500);
+    const modal = await w.page.evaluate(() => !!document.getElementById('newsModal'));
+    await w.ctx.close();
+    assert(!modal, 'annonce affichée alors que les rappels sont déjà activés');
   });
 
   await test('Rappels : la déconnexion prévient le serveur et efface les réglages de l’appareil', async () => {
@@ -2032,7 +2048,7 @@ async function main() {
   });
 
   await test('Musculation : message de nouveauté une seule fois par compte, pas pour un nouveau compte', async () => {
-    const data = sampleData(); data.news_seen = ['sports', 'orka'];
+    const data = sampleData(); data.news_seen = ['sports', 'orka', 'rappels'];
     const v = await newUser({ data });
     await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1500);
     const first = await v.page.evaluate(() => { const m = document.getElementById('newsModal'); return m && m.classList.contains('open') && m.textContent; });
@@ -2185,7 +2201,7 @@ async function main() {
   });
 
   await test('Mes sports : message d’ouverture, choix dans Profil → Paramètres, appli et imports limités aux sports choisis', async () => {
-    const data = sampleData(); data.news_seen = ['muscu', 'orka'];
+    const data = sampleData(); data.news_seen = ['muscu', 'orka', 'rappels'];
     data.sessions.push({ id: 'mu1', date: day(-2), sport: 'muscu', duration: 1, exercises: [{ name: 'Squat', group: 'Jambes', sets: 3, reps: 5, kg: 80 }] });
     const v = await newUser({ data });
     await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1500);
@@ -2559,7 +2575,7 @@ async function main() {
   });
 
   await test('Nom : ORKA affiché partout, message « TriSeason devient ORKA » une seule fois pour les comptes existants', async () => {
-    const data = sampleData(); data.news_seen = ['muscu', 'sports'];
+    const data = sampleData(); data.news_seen = ['muscu', 'sports', 'rappels'];
     const v = await newUser({ data });
     const titles = {};
     for (const p of PAGES) {

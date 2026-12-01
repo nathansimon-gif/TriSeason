@@ -146,9 +146,8 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   Le serveur ORKA (`tools/server/worker.js`, Cloudflare KV `NOTIF`, Cron toutes les 15 min) ne reçoit **jamais** de séance, de repas ni de nom :
   seulement `pid` (aléatoire), adresse de notification, fuseau, heures, et les faits de `pushFacts` : `plans` (date → nombre de séances prévues),
   `mealDay`, `races` (dates), `unfelt` ({n, day}), `gear` (`id:état:sport`) et `months`. Messages chiffrés (aes128gcm, RFC 8291) + VAPID, sans donnée
-  de santé. **Pendant les tests la carte est cachée à tout le monde** : 5 appuis rapides sur le mot « Apparence » (Profil → Paramètres) l'affichent ou la
-  masquent sur le compte (`data.profile.beta_rappels`, `rappelsAllowed` dans profile.html) ; à retirer quand les rappels sont ouverts à tous.
-  Clés d'envoi fabriquées par `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
+  de santé. La carte est visible pour tous (interrupteurs gris qui passent au vert, `role="switch"`) ; un message d'annonce unique (`NEWS` id `rappels`, lien vers `profile.html#rappels`) est montré
+  à la première ouverture aux comptes qui ont déjà des séances, sauf si les rappels sont déjà actifs. Clés d'envoi fabriquées par `tools/server/cles-rappels.html` (dans le navigateur de Nathan : **Claude ne voit jamais la clé privée**) ; mise en place :
   README du serveur. Politique de confidentialité : section « Rappels sur ton téléphone ». À venir : espace pro (notification quand un pro ajoute quelque chose).
 - `auth-guard.js` : connexion Firebase, redirige vers `login.html` si personne
   n'est connecté. Pendant la vérification, `html.ts-boot` cache la page et un
