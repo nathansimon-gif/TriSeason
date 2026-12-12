@@ -3380,9 +3380,9 @@ function stravaToSession(a) {
     power_avg: a.device_watts ? r(a.average_watts) : null,
     power_max: a.device_watts ? r(a.max_watts) : null,
     np: a.device_watts ? r(a.weighted_average_watts) : null,
-    // La liste Strava ne donne pas les calories (seulement le détail d'une activité) ;
-    // pour le vélo avec capteur de puissance, le travail en kJ ≈ les kcal dépensées.
-    kcal: r(a.calories) || r(a.kilojoules) || null,
+    // La liste Strava ne donne pas les calories (seulement le détail d'une activité) :
+    // `stravaFillCalories` les lit ensuite, pour afficher le même chiffre que Strava.
+    kcal: r(a.calories) || null,
     notes: a.name || null,
     strava_id: a.id,
     trail: sport === 'run' && (a.sport_type === 'TrailRun' || a.type === 'TrailRun') ? true : null,   // sortie de trail
@@ -3550,16 +3550,20 @@ async function stravaSyncRun({ force = false, full = false } = {}) {
 }
 
 // Calories : la liste des activités Strava ne les contient pas, il faut lire le
-// détail de chaque activité (1 requête chacune). Séances Strava des 30 derniers
-// jours sans kcal, 15 au plus par synchro (limite Strava : 100 requêtes / 15 min
-// pour l'appli entière). Une activité sans calories chez Strava (ni fréquence
-// cardiaque, ni puissance, ni poids) n'est demandée qu'une fois par appareil.
+// détail de chaque activité (1 requête chacune). Strava est la référence : les
+// séances Strava des 30 derniers jours prennent ses calories, même si la séance
+// avait déjà un autre chiffre (fichier de la montre, séance reliée). `kcal_set`
+// = calories fixées (venues de Strava, ou saisies à la main) : on n'y touche plus.
+// 15 séances au plus par synchro (limite Strava : 100 requêtes / 15 min pour
+// l'appli entière). Une activité sans calories chez Strava (ni fréquence
+// cardiaque, ni puissance, ni poids) n'est demandée qu'une fois par appareil et
+// garde son chiffre.
 const STRAVA_KCAL_KEY = 'triseason_strava_kcal_checked';
 async function stravaFillCalories(token, data) {
   let checked = [];
   try { checked = JSON.parse(localStorage.getItem(STRAVA_KCAL_KEY) || '[]'); } catch {}
   const since = addDaysStr(localDateStr(), -30);
-  const todo = data.sessions.filter(s => s.strava_id && !s.kcal && s.date >= since && !checked.includes(s.strava_id))
+  const todo = data.sessions.filter(s => s.strava_id && !s.kcal_set && s.date >= since && !checked.includes(s.strava_id))
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
   for (const s of todo) {
     let res;
@@ -3569,7 +3573,7 @@ async function stravaFillCalories(token, data) {
     if (!res.ok) { if (res.status === 404) checked.push(s.strava_id); continue; }
     const a = await res.json();
     const kcal = Math.round(a.calories || 0) || Math.round(a.kilojoules || 0);
-    if (kcal > 0) s.kcal = kcal; else checked.push(s.strava_id);
+    if (kcal > 0) { s.kcal = kcal; s.kcal_set = true; } else checked.push(s.strava_id);
   }
   try { localStorage.setItem(STRAVA_KCAL_KEY, JSON.stringify(checked.slice(-500))); } catch {}
 }
