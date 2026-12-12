@@ -62,6 +62,9 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   **totaux du jour** : `dayIntake(day)` = repas + ravitaillements (`fuelTotals` : glucides, prot., kcal 4/g) et eau
   notée + boissons (`fuelWater` : `f.ml` par unité, 500 ml par défaut pour `boisson-iso`) ; `dailyWater()` pour tous les jours ;
   à utiliser partout au lieu de relire `hydration` ou les repas seuls ;
+  **sodium** (mg) : repas `m.sodium` (rempli par les produits Open Food Facts : `sodium_100g` en g × 1000, sinon `salt_100g` × 400 ; `products[].na` = mg pour 100 g),
+  ravitaillement `f.sodium` par unité (`fuelSodium`, préréglages `[nom, glucides, protéines, sodium]` : seulement les valeurs sûres, ex. Tailwind), total du jour `dayIntake(day).sodium` ;
+  la liste d'aliments écrite à la main (`FOODS`) n'a pas de sodium (CIQUAL doit la remplacer) ;
   objectifs (`data.goals[sport]`) : `goalPeriodValue` / `goalStreak` (série de semaines ou de mois atteints d'affilée) ;
   `getPlans` / `savePlan` / `planStatuses` : séances prévues (`data.plans`), reconnues
   toutes seules quand une séance du même sport existe le même jour ;

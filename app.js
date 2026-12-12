@@ -1677,7 +1677,8 @@ function importData(file) {
 // ── Ravitaillements : glucides par unité ────────────────────────────────────
 // Valeurs indicatives relevées chez les fabricants et revendeurs (octobre 2026) ;
 // les formules changent : l'utilisateur peut toujours corriger le chiffre.
-// g = glucides, p = protéines, par unité (gel, barre, pâte, gourde, bidon de 500 ml).
+// [nom, glucides g, protéines g, sodium mg], par unité (gel, barre, pâte, gourde, bidon de 500 ml).
+// Sodium : seulement quand plusieurs sources concordent (étiquette d'octobre 2026) ; sinon vide, à lire sur l'emballage.
 const FUEL_PRESETS = {
   gel: { unit: 'par gel', generic: [['Petit gel', 20], ['Gel standard', 25], ['Gros gel', 40]], brands: [
     ['Maurten Gel 100', 25], ['Maurten Gel 160', 40], ['SIS GO Isotonic', 22], ['SIS Beta Fuel', 40], ['GU Energy Gel', 22],
@@ -1689,7 +1690,7 @@ const FUEL_PRESETS = {
   compote: { unit: 'par gourde', generic: [['Compote classique 90 g', 12], ['Compote énergétique', 30]], brands: [
     ['Atlet énergétique', 30], ['Endur’activ 70 g', 27], ['Atlet protéinée', 23, 10], ['Andros Sport Whey & Fruits', 11, 10]] },
   'boisson-iso': { unit: 'par bidon de 500 ml', generic: [['Boisson légère', 20], ['Boisson isotonique', 35], ['Boisson très dosée', 80]], brands: [
-    ['Maurten Drink Mix 160', 40], ['Maurten Drink Mix 320', 80], ['Isostar Hydrate & Perform', 35], ['Tailwind 1 dose', 25], ['Tailwind 2 doses', 50]] },
+    ['Maurten Drink Mix 160', 40], ['Maurten Drink Mix 320', 80], ['Isostar Hydrate & Perform', 35], ['Tailwind 1 dose', 25, 0, 303], ['Tailwind 2 doses', 50, 0, 606]] },
   flasque: { unit: 'par flasque', generic: [['Flasque légère', 30], ['Flasque moyenne', 50], ['Flasque chargée', 80]], brands: [] },
   banane: { unit: 'par fruit', generic: [['Banane', 25]], brands: [] },
   autre: { unit: 'par unité', generic: [], brands: [] },
@@ -1708,10 +1709,15 @@ function fuelWater(f) {
   const per = f.ml != null && f.ml !== '' && isFinite(Number(f.ml)) ? Number(f.ml) : (FUEL_DEFAULT_ML[f.type] || 0);
   return Math.max(0, per) * (f.qty || 1);
 }
-// Ce qu'apporte un ravitaillement : glucides, protéines, kcal (4 kcal/g) et eau
+// Sodium d'un ravitaillement (mg, quantité comprise) : f.sodium par unité, noté seulement s'il est connu
+function fuelSodium(f) {
+  const per = Number(f.sodium);
+  return f.sodium != null && f.sodium !== '' && isFinite(per) && per > 0 ? per * (f.qty || 1) : 0;
+}
+// Ce qu'apporte un ravitaillement : glucides, protéines, kcal (4 kcal/g), eau et sodium (mg)
 function fuelTotals(f) {
   const c = fuelCarbs(f);
-  return { carbs: c.carbs, prot: c.prot, kcal: c.carbs * 4 + c.prot * 4, ml: fuelWater(f), estimated: c.estimated };
+  return { carbs: c.carbs, prot: c.prot, kcal: c.carbs * 4 + c.prot * 4, ml: fuelWater(f), sodium: fuelSodium(f), estimated: c.estimated };
 }
 // Tout ce qui a été mangé et bu un jour : repas + ravitaillements (glucides, kcal…) et
 // eau notée + boissons des ravitaillements. Utilisé partout pour les totaux du jour.
@@ -1720,12 +1726,12 @@ function dayIntake(day, data = getData()) {
   const meals = (nutri.meals || []).filter(m => m.date === day);
   const fuel = (nutri.fuel || []).filter(f => f.date === day);
   const r = { meals: meals.length, fuel: fuel.length, glucides: 0, proteines: 0, lipides: 0, kcal: 0,
-    fuelCarbs: 0, fuelKcal: 0, fuelMl: 0, waterNoted: (nutri.hydration || {})[day] || 0 };
+    fuelCarbs: 0, fuelKcal: 0, fuelMl: 0, sodium: 0, waterNoted: (nutri.hydration || {})[day] || 0 };
   meals.forEach(m => {
-    r.glucides += m.glucides || 0; r.proteines += m.proteines || 0; r.lipides += m.lipides || 0;
+    r.glucides += m.glucides || 0; r.proteines += m.proteines || 0; r.lipides += m.lipides || 0; r.sodium += m.sodium || 0;
     r.kcal += m.kcal || ((m.glucides || 0) * 4 + (m.proteines || 0) * 4 + (m.lipides || 0) * 9);
   });
-  fuel.forEach(f => { const t = fuelTotals(f); r.fuelCarbs += t.carbs; r.proteines += t.prot; r.fuelKcal += t.kcal; r.fuelMl += t.ml; });
+  fuel.forEach(f => { const t = fuelTotals(f); r.fuelCarbs += t.carbs; r.proteines += t.prot; r.fuelKcal += t.kcal; r.fuelMl += t.ml; r.sodium += t.sodium; });
   r.glucides += r.fuelCarbs; r.kcal += r.fuelKcal;
   r.water = r.waterNoted + r.fuelMl;
   return r;
@@ -4877,7 +4883,7 @@ window.TS = {
   cycleInfo, cyclePhaseOn, cyclePredicted, cyclePeriodDays, cycleImpact, CYCLE_MODES, CYCLE_SIGNS, CYCLE_PHASES, CYCLE_CONSENT_VERSION,
   CYCLE_PAIN_SIGNS, cycleHasPainSign, cyclePainOn, setCyclePain, cyclePainStats, FEEL_WORDS: FEEL_WORDS_FR, feelWord: v => FEEL_WORDS_FR[Math.round(v)] || '',
   healthPhase, healthPeriodsOn, healthWeekPhase, HEALTH_TYPES, HEALTH_STATUS, HEALTH_ZONES, HEALTH_CONSENT_VERSION,
-  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelTotals, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
+  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelSodium, fuelTotals, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
   stravaAvailable, getStrava, stravaConnect, stravaHandleRedirect, stravaSync, stravaSyncMessage,
   stravaDisconnect, stravaToSession, SERVER_URL: TS_SERVER_URL,
   pushSupported, pushNeedsInstall, pushPermission, pushPrefs, pushFacts, pushEnable, pushDisable, pushSetPrefs, pushTest, pushStop,
