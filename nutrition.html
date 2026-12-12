@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261212b"></script>
+  <script src="theme.js?v=20261212c"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261212b"></script>
+  <script src="auth-guard.js?v=20261212c"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261212b">
+  <link rel="stylesheet" href="style.css?v=20261212c">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -185,6 +185,7 @@
       </div>
     </div>
     <div id="kpiFuelNote" style="font-size:12px;color:var(--text-2);margin-top:10px"></div>
+    <div id="kpiSodiumNote" style="font-size:12px;color:var(--text-2);margin-top:4px"></div>
     <!-- Macro bar -->
     <div style="margin-top:12px">
       <div class="macro-bar" id="macroBar">
@@ -363,6 +364,12 @@
           <input class="form-input" type="number" id="m_kcal" placeholder="ou saisir" readonly style="color:var(--text-2)">
         </div>
       </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Sodium (mg) <span class="tip-icon" data-tip="Rempli tout seul pour les produits trouvés avec la recherche (Open Food Facts). À compléter à la main sinon. Sur un emballage, le sel est écrit en grammes : sodium = sel × 400 (1 g de sel = 400 mg de sodium).">?</span></label>
+          <input class="form-input" type="number" min="0" step="1" id="m_sodium" placeholder="mg">
+        </div>
+      </div>
 
       <div class="form-group">
         <label class="form-label">Tags</label>
@@ -436,6 +443,10 @@
         </div>
         <div style="font-size:11px;color:var(--text-3);margin-top:4px">Valeurs indicatives des fabricants : le chiffre exact est sur l'emballage.</div>
       </div>
+      <div class="form-group">
+        <label class="form-label" for="f_sodium">Sodium <span style="font-weight:400;color:var(--text-3)">(mg par unité, facultatif)</span> <span class="tip-icon" data-tip="À lire sur l'emballage. Si l'emballage donne le sel en grammes : sodium = sel × 400 (1 g de sel = 400 mg de sodium).">?</span></label>
+        <input class="form-input" type="number" min="0" step="1" id="f_sodium" placeholder="mg" style="width:110px">
+      </div>
       <div class="form-group" id="f_ml_row">
         <label class="form-label" for="f_ml">Eau bue <span style="font-weight:400;color:var(--text-3)">(ml par unité, comptée dans ton hydratation du jour)</span></label>
         <input class="form-input" type="number" min="0" step="50" id="f_ml" placeholder="ml" style="width:110px">
@@ -470,7 +481,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261212b"></script>
+<script src="app.js?v=20261212c"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -611,6 +622,8 @@ function renderDayKPIs() {
   document.getElementById('kpiProtéines').textContent = totals.proteines || '—';
   document.getElementById('kpiLipides').textContent   = totals.lipides   || '—';
   document.getElementById('kpiHydro').textContent     = d.water || '—';
+  const naNote = document.getElementById('kpiSodiumNote');
+  if (naNote) naNote.textContent = d.sodium ? `Sodium : ${Math.round(d.sodium).toLocaleString('fr-FR')} mg (repas et ravitaillements notés, soit ${(d.sodium * 2.5 / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} g de sel).` : '';
   const fuelNote = document.getElementById('kpiFuelNote');
   if (fuelNote) fuelNote.textContent = d.fuel ? `Dont ravitaillements : ${Math.round(d.fuelCarbs)} g de glucides, ${Math.round(d.fuelKcal)} kcal` + (d.fuelMl ? `, ${d.fuelMl.toLocaleString('fr-FR')} ml d’eau` : '') + '.' : '';
 
@@ -640,7 +653,7 @@ function mealKey(m) {
 }
 function mealTemplate(m) {
   return { type:m.type, desc:m.desc||'', glucides:m.glucides||null, proteines:m.proteines||null,
-           lipides:m.lipides||null, kcal:m.kcal||null, tags:(m.tags||[]).slice(),
+           lipides:m.lipides||null, kcal:m.kcal||null, sodium:m.sodium||null, tags:(m.tags||[]).slice(),
            ...(m.products && m.products.length ? { products: m.products.map(p => ({ ...p })) } : {}) };
 }
 function getFavorites() { return getNutrition().favorites || []; }
@@ -718,6 +731,8 @@ function useQuickMeal(i) {
   document.getElementById('m_proteines').value = m.proteines || '';
   document.getElementById('m_lipides').value   = m.lipides   || '';
   document.getElementById('m_kcal').value      = m.kcal      || '';
+  document.getElementById('m_sodium').value    = m.sodium    || '';
+  document.getElementById('m_sodium').dataset.manual = 'true';
   resetOffSearch(m.products);
   ['m_glucides','m_proteines','m_lipides'].forEach(id => { document.getElementById(id).dataset.manual = 'true'; });
   document.querySelectorAll('#mealTagPicker .tag-btn').forEach(btn => btn.classList.toggle('active', (m.tags||[]).includes(btn.dataset.tag)));
@@ -756,7 +771,7 @@ function renderMealsList() {
     return;
   }
   el.innerHTML = meals.map(m => {
-    const hasM = m.glucides || m.proteines || m.lipides;
+    const hasM = m.glucides || m.proteines || m.lipides || m.sodium;
     const tags = (m.tags||[]).map(t=>`<span style="font-size:10px;padding:1px 7px;border-radius:20px;background:rgba(185,236,74,.15);color:var(--accent2)">${t}</span>`).join('');
     return `<div class="meal-card">
       <div class="meal-card__header">
@@ -776,6 +791,7 @@ function renderMealsList() {
         ${m.proteines ? `<span style="color:var(--nat)">${m.proteines}g protéines</span>` : ''}
         ${m.lipides   ? `<span style="color:var(--velo)">${m.lipides}g lipides</span>` : ''}
         ${m.kcal      ? `<span style="color:var(--text-2)">~${m.kcal} kcal</span>` : ''}
+        ${m.sodium    ? `<span style="color:var(--text-2)">${Math.round(m.sodium)} mg sodium</span>` : ''}
       </div>` : ''}
     </div>`;
   }).join('');
@@ -796,7 +812,7 @@ function renderFuelList() {
     return `
     <div class="fuel-row fuel-row--click" onclick="if (!event.target.closest('button')) openFuelModal('${f.id}')" title="Modifier">
       <div class="fuel-row__label">${f.qty > 1 ? f.qty+'× ' : ''}${escHtml(TS.fuelLabel(f))}${act ? `<span class="fuel-row__act">${escHtml(act)}</span>` : ''}</div>
-      <div class="fuel-row__val">${(() => { const c = TS.fuelCarbs(f); const ml = TS.fuelWater(f); return (c.estimated ? '≈ ' : '') + Math.round(c.carbs) + ' g gluc.' + (c.prot ? ' · ' + Math.round(c.prot) + ' g prot.' : '') + (ml ? ' · ' + ml.toLocaleString('fr-FR') + ' ml' : ''); })()}</div>
+      <div class="fuel-row__val">${(() => { const c = TS.fuelCarbs(f); const ml = TS.fuelWater(f); return (c.estimated ? '≈ ' : '') + Math.round(c.carbs) + ' g gluc.' + (c.prot ? ' · ' + Math.round(c.prot) + ' g prot.' : '') + (ml ? ' · ' + ml.toLocaleString('fr-FR') + ' ml' : '') + (TS.fuelSodium(f) ? ' · ' + Math.round(TS.fuelSodium(f)) + ' mg sodium' : ''); })()}</div>
       <button class="btn btn--danger btn--sm btn--icon" onclick="deleteFuel('${f.id}')" aria-label="Supprimer">×</button>
     </div>`;
   }).join('');
@@ -960,6 +976,8 @@ function openMealModal(meal=null) {
   document.getElementById('m_proteines').value= meal?.proteines || '';
   document.getElementById('m_lipides').value  = meal?.lipides   || '';
   document.getElementById('m_kcal').value     = meal?.kcal      || '';
+  document.getElementById('m_sodium').value   = meal?.sodium    || '';
+  document.getElementById('m_sodium').dataset.manual = meal ? 'true' : 'false';
   // Reset manual flag so auto-detection can work on new meals
   ['m_glucides','m_proteines','m_lipides'].forEach(id => {
     document.getElementById(id).dataset.manual = meal ? 'true' : 'false';
@@ -999,9 +1017,12 @@ function offProduct(p) {
   const brand = [...new Set(String(p.brands || '').split(',').map(b => b.trim().replace(/^[a-z]{2,3}:/i, '').trim()).filter(Boolean))]
     .filter(b => !name.toLowerCase().includes(b.toLowerCase())).slice(0, 2).join(', ');
   const kcal = offNum(n['energy-kcal_100g']);
+  // Sodium en mg pour 100 g : donné en g (sodium_100g), sinon calculé depuis le sel (1 g de sel = 400 mg de sodium)
+  const na = offNum(n.sodium_100g), salt = offNum(n.salt_100g);
+  const sodium = na !== null ? Math.round(na * 1000) : (salt !== null ? Math.round(salt * 400) : 0);
   return { code: String(p.code || ''), name, brand, pack: String(p.quantity || '').trim().slice(0, 20), g: g || 0, p: pr || 0, l: l || 0,
            kcal: kcal !== null ? kcal : (g || 0) * 4 + (pr || 0) * 4 + (l || 0) * 9,
-           serving: offNum(p.serving_quantity) };
+           na: sodium, serving: offNum(p.serving_quantity) };
 }
 
 async function offFetchOnce(url, ms) {
@@ -1130,7 +1151,7 @@ function productLabel(p) {
 }
 function productMacros(p) {
   const f = p.qty / 100;
-  return { g: Math.round(p.g * f), p: Math.round(p.p * f), l: Math.round(p.l * f), kcal: Math.round(p.kcal * f) };
+  return { g: Math.round(p.g * f), p: Math.round(p.p * f), l: Math.round(p.l * f), kcal: Math.round(p.kcal * f), na: Math.round((p.na || 0) * f) };
 }
 // Produits dont le texte est encore dans la description (effacer le texte = retirer le produit)
 function productsInDesc() {
@@ -1142,7 +1163,7 @@ function addOffProduct(i) {
   const src = offFound[i];
   const qty = Math.round(parseFloat(document.getElementById('off_qty_input').value));
   if (!src || !(qty > 0)) return;
-  const p = { code: src.code, name: src.name, brand: src.brand.split(',')[0], qty, g: src.g, p: src.p, l: src.l, kcal: src.kcal };
+  const p = { code: src.code, name: src.name, brand: src.brand.split(',')[0], qty, g: src.g, p: src.p, l: src.l, kcal: src.kcal, na: src.na || 0 };
   p.label = productLabel(p);
   mealProducts.push(p);
   const desc = document.getElementById('m_desc');
@@ -1151,9 +1172,9 @@ function addOffProduct(i) {
   const manual = document.getElementById('m_glucides').dataset.manual === 'true';
   if (manual) {
     const m = productMacros(p);
-    [['m_glucides', m.g], ['m_proteines', m.p], ['m_lipides', m.l]].forEach(([id, v]) => {
+    [['m_glucides', m.g], ['m_proteines', m.p], ['m_lipides', m.l], ['m_sodium', m.na]].forEach(([id, v]) => {
       const el = document.getElementById(id);
-      el.value = Math.round((parseFloat(el.value) || 0) + v);
+      el.value = Math.round((parseFloat(el.value) || 0) + v) || '';
     });
     calcKcal();
   }
@@ -1824,7 +1845,7 @@ function analyzeDescription() {
   productsInDesc().forEach(function (p) {
     var m = productMacros(p);
     res.items.push({ label: p.name, qtyLabel: p.qty + " g", g: m.g, p: m.p, l: m.l });
-    res.g += m.g; res.p += m.p; res.l += m.l;
+    res.g += m.g; res.p += m.p; res.l += m.l; res.na = (res.na || 0) + m.na;
   });
   res.kcal = res.g * 4 + res.p * 4 + res.l * 9;
   if (!res.items.length) {
@@ -1848,6 +1869,9 @@ function analyzeDescription() {
       el.value = fields[id] || "";
     }
   });
+  // Sodium : seulement celui des produits trouvés (la liste d'aliments écrits à la main n'en a pas) ; pas touché une fois saisi à la main
+  var naEl = document.getElementById("m_sodium");
+  if (naEl && naEl.dataset.manual !== "true") naEl.value = Math.round(res.na || 0) || "";
 }
 
 function calcKcal() {
@@ -1861,6 +1885,8 @@ function calcKcal() {
     document.getElementById(id).dataset.manual = 'true';
   });
 }
+// Sodium saisi à la main : l'analyse de la description n'y touche plus
+document.addEventListener('input', e => { if (e.target && e.target.id === 'm_sodium') e.target.dataset.manual = 'true'; });
 
 function toggleTag(btn) { btn.classList.toggle('active'); }
 
@@ -1876,6 +1902,7 @@ function saveMealForm() {
     proteines: parseFloat(document.getElementById('m_proteines').value)||null,
     lipides:   parseFloat(document.getElementById('m_lipides').value)||null,
     kcal:      parseFloat(document.getElementById('m_kcal').value)||null,
+    sodium:    parseFloat(document.getElementById('m_sodium').value)||null,
     tags,
   };
   const products = productsInDesc().map(({ label, ...p }) => p);
@@ -1938,6 +1965,7 @@ function openFuelModal(id, sessionId)  {
   const set = (k, v) => { document.getElementById(k).value = v == null ? '' : v; };
   set('f_carbs', f ? f.carbs : ''); set('f_prot', f ? f.prot : '');
   set('f_ml', f && f.ml != null ? f.ml : '');
+  set('f_sodium', f ? f.sodium : '');
   updateFuelMl();
   set('f_qty', f ? f.qty || 1 : 1); set('f_name', f ? f.name : ''); set('f_notes', f ? f.notes : '');
   set('f_timing', f && f.timing != null ? TS.fuelTimeText(f.timing).replace(' min', 'min') : ''); set('f_km', f ? f.km : '');
@@ -1964,13 +1992,13 @@ function renderFuelPresets() {
   updateFuelMl();
   const P = TS.FUEL_PRESETS[type] || { generic: [], brands: [] };
   document.getElementById('f_unit').textContent = P.unit ? '(' + P.unit + ')' : '';
-  const chip = (list, kind) => list.map((x, i) => `<button type="button" class="fuel-chip" data-k="${kind}${i}" onclick="pickFuelPreset('${kind}', ${i})">${x[0]} <b>${x[1]} g</b>${x[2] ? ' · ' + x[2] + ' g prot.' : ''}</button>`).join('');
+  const chip = (list, kind) => list.map((x, i) => `<button type="button" class="fuel-chip" data-k="${kind}${i}" onclick="pickFuelPreset('${kind}', ${i})">${x[0]} <b>${x[1]} g</b>${x[2] ? ' · ' + x[2] + ' g prot.' : ''}${x[3] ? ' · ' + x[3] + ' mg sodium' : ''}</button>`).join('');
   document.getElementById('f_presets').innerHTML =
     (P.generic.length ? `<div class="fuel-presets">${chip(P.generic, 'g')}</div>` : '')
     + (P.brands.length ? `<div class="fuel-presets__title">Produits courants</div><div class="fuel-presets">${chip(P.brands, 'b')}</div>` : '')
     + (!P.generic.length && !P.brands.length ? '<div style="font-size:12px;color:var(--text-3)">Indique les glucides lus sur l’emballage.</div>' : '');
   // Pas de choix : on vide les chiffres (ils dépendaient de l'ancien type)
-  if (fuelPresetPicked) { document.getElementById('f_carbs').value = ''; document.getElementById('f_prot').value = ''; fuelPresetPicked = null; }
+  if (fuelPresetPicked) { document.getElementById('f_carbs').value = ''; document.getElementById('f_prot').value = ''; document.getElementById('f_sodium').value = ''; fuelPresetPicked = null; }
   const name = document.getElementById('f_name');
   if (fuelAutoName && name.value === fuelAutoName) name.value = '';
   fuelAutoName = '';
@@ -1982,6 +2010,7 @@ function pickFuelPreset(kind, i) {
   if (!x) return;
   document.getElementById('f_carbs').value = x[1];
   document.getElementById('f_prot').value = x[2] || '';
+  document.getElementById('f_sodium').value = x[3] || '';
   const name = document.getElementById('f_name');
   if (kind === 'b' && (!name.value || name.value === fuelAutoName)) { name.value = x[0]; fuelAutoName = x[0]; }
   if (kind === 'g' && name.value === fuelAutoName) { name.value = ''; fuelAutoName = ''; }
@@ -2018,6 +2047,8 @@ function saveFuelForm() {
   const prot = parseFloat(document.getElementById('f_prot').value);
   if (isFinite(carbs) && carbs >= 0) fuel.carbs = carbs;  // g par unité
   if (isFinite(prot) && prot > 0) fuel.prot = prot;
+  const sodium = parseFloat(document.getElementById('f_sodium').value);
+  if (isFinite(sodium) && sodium > 0) fuel.sodium = sodium;   // mg par unité
   const ml = parseFloat(document.getElementById('f_ml').value);
   if (fuel.type in FUEL_DRINKS && isFinite(ml) && ml >= 0) fuel.ml = ml;   // ml par unité
   const nutri = getNutrition();

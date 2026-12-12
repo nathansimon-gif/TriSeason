@@ -452,6 +452,43 @@ async function main() {
     return 'recherche, code-barres et enregistrement';
   });
 
+  await test('Nutrition : sodium des produits (g ou sel), des ravitaillements et du jour', async () => {
+    const v = await newUser();
+    await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, r => {
+      const products = [
+        { code: '11', product_name: 'Bouillon', brands: 'Marque', nutriments: { carbohydrates_100g: 2, proteins_100g: 1, fat_100g: 1, sodium_100g: 0.4 } },
+        { code: '22', product_name: 'Fromage salé', brands: 'Marque', nutriments: { carbohydrates_100g: 1, proteins_100g: 20, fat_100g: 25, salt_100g: 1.5 } }];
+      r.fulfill({ body: JSON.stringify({ products }), contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    const p = v.page;
+    await p.goto(`${BASE}/nutrition.html`); await p.waitForTimeout(700);
+    await p.evaluate(() => openMealModal());
+    await p.fill('#off_q', 'sel'); await p.click('text=Chercher');
+    await p.waitForSelector('.off-item');
+    await p.click('.off-item >> nth=0'); await p.fill('#off_qty_input', '200'); await p.click('text=Ajouter au repas');
+    const na1 = await p.inputValue('#m_sodium');
+    await p.fill('#off_q', 'sel'); await p.click('text=Chercher');
+    await p.waitForSelector('.off-item');
+    await p.click('.off-item >> nth=1'); await p.fill('#off_qty_input', '50'); await p.click('text=Ajouter au repas');
+    const na2 = await p.inputValue('#m_sodium');
+    await p.evaluate(() => saveMealForm());
+    const meal = await p.evaluate(() => { const m = TS.getData().nutrition.meals; return m[m.length - 1]; });
+    // Ravitaillement : Tailwind 2 doses = 606 mg, 2 unités
+    await p.evaluate(() => { openFuelModal(); document.getElementById('f_type').value = 'boisson-iso'; renderFuelPresets(); });
+    await p.click('.fuel-chip:has-text("Tailwind 2 doses")');
+    const preset = await p.inputValue('#f_sodium');
+    await p.fill('#f_qty', '2');
+    await p.evaluate(() => saveFuelForm());
+    const r = await p.evaluate(() => ({ fuel: TS.getData().nutrition.fuel[0], day: TS.dayIntake(TS.localDateStr()).sodium, note: document.getElementById('kpiSodiumNote').textContent,
+      row: document.getElementById('fuelList').textContent }));
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    assert(na1 === '800' && na2 === '1100', 'sodium du repas : ' + na1 + ' puis ' + na2 + ' (200 g à 400 mg + 50 g à 600 mg/100 g)');
+    assert(meal.sodium === 1100 && meal.products[0].na === 400 && meal.products[1].na === 600, 'repas enregistré : ' + JSON.stringify(meal));
+    assert(preset === '606' && r.fuel.sodium === 606 && r.fuel.qty === 2, 'ravitaillement : ' + JSON.stringify(r.fuel) + ' préréglage ' + preset);
+    assert(r.day === 1100 + 1212 && /2\s?312 mg/.test(r.note) && /5,8 g de sel/.test(r.note) && /1\s?212 mg sodium/.test(r.row), 'total du jour : ' + r.day + ' / ' + r.note + ' / ' + r.row);
+  });
+
   // Strava (faux Strava et faux serveur ORKA : aucun vrai compte n'est utilisé)
   async function stravaUser(data) {
     const v = await newUser(data ? { data } : undefined);
