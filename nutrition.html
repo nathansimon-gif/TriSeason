@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261212c"></script>
+  <script src="theme.js?v=20261212d"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261212c"></script>
+  <script src="auth-guard.js?v=20261212d"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261212c">
+  <link rel="stylesheet" href="style.css?v=20261212d">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -275,6 +275,15 @@
     </div>
   </div>
 
+  <!-- Objectifs du jour : protéines, glucides, lipides en g/kg, sodium -->
+  <div class="card" style="margin-bottom:12px" id="macroGoalsCard">
+    <div class="card__title" style="display:flex;align-items:center;gap:8px">Objectifs du jour
+      <span class="tip-icon" data-tip="Tes objectifs en grammes par kilo de poids : le total du jour est calculé avec ton poids (Profil). Tu peux en régler des différents pour un jour d'entraînement (au moins une séance) et un jour de repos. Les repas et ravitaillements notés sont comptés.">?</span>
+      <button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" onclick="openMacroGoals()">Régler</button>
+    </div>
+    <div id="macroGoalsBody"></div>
+  </div>
+
   <!-- Besoins énergétiques -->
   <div class="card" style="margin-bottom:12px">
     <div class="card__title">Besoins énergétiques et balance du jour
@@ -404,6 +413,36 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="macroGoalsModal">
+  <div class="modal" style="max-width:460px">
+    <div class="modal__header">
+      <div class="modal__title">Mes objectifs</div>
+      <button class="modal__close" onclick="closeMacroGoals()">×</button>
+    </div>
+    <div class="stack">
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">En grammes par kilo de poids. Laisse vide ce que tu ne veux pas suivre. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 10 g/kg selon l'entraînement, lipides 0,8 à 1,2 g/kg.</div>
+      <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.07em">Jour d'entraînement</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" for="mg_train_prot">Protéines</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_train_prot" placeholder="g/kg"></div>
+        <div class="form-group"><label class="form-label" for="mg_train_carbs">Glucides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_train_carbs" placeholder="g/kg"></div>
+        <div class="form-group"><label class="form-label" for="mg_train_fat">Lipides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_train_fat" placeholder="g/kg"></div>
+      </div>
+      <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.07em">Jour de repos <span style="font-weight:400;text-transform:none;letter-spacing:0">(vide : mêmes valeurs)</span></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" for="mg_rest_prot">Protéines</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_rest_prot" placeholder="g/kg"></div>
+        <div class="form-group"><label class="form-label" for="mg_rest_carbs">Glucides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_rest_carbs" placeholder="g/kg"></div>
+        <div class="form-group"><label class="form-label" for="mg_rest_fat">Lipides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_rest_fat" placeholder="g/kg"></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="mg_sodium">Sodium par jour <span style="font-weight:400;color:var(--text-3)">(mg, tous les jours)</span></label>
+        <input class="form-input" type="number" min="0" step="50" inputmode="numeric" id="mg_sodium" placeholder="mg" style="width:130px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn btn--ghost" onclick="closeMacroGoals()">Annuler</button>
+        <button class="btn btn--primary" onclick="saveMacroGoalsForm()">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="fuelModal">
   <div class="modal" style="max-width:460px">
     <div class="modal__header">
@@ -481,7 +520,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261212c"></script>
+<script src="app.js?v=20261212d"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -608,7 +647,44 @@ function renderAll() {
   renderHydration();
   renderCharts();
   renderEnergyBalance();
+  renderMacroGoals();
   renderPerfComparison();
+}
+
+// ── Objectifs du jour (g/kg, sodium) ─────────────────────────────────────────
+function renderMacroGoals() {
+  const body = document.getElementById('macroGoalsBody');
+  if (!body) return;
+  const t = TS.macroTargets(currentDay), d = TS.dayIntake(currentDay);
+  if (!t) {
+    body.innerHTML = '<div style="font-size:13px;color:var(--text-2);line-height:1.6">Fixe tes objectifs de protéines, glucides et lipides (en g par kg de poids) et ton sodium du jour.</div>';
+    return;
+  }
+  const bar = (label, color, eaten, goal, unit) => {
+    const pct = Math.min(100, Math.round(eaten / goal * 100));
+    return `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${label}</span><span><b>${Math.round(eaten).toLocaleString('fr-FR')}</b> / ${goal.toLocaleString('fr-FR')} ${unit}</span></div>
+      <div style="height:6px;background:var(--surface3);border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${pct}%;background:${color};border-radius:3px"></div></div></div>`;
+  };
+  const rows = [t.prot ? bar('Protéines', 'var(--nat)', d.proteines, t.prot, 'g') : '', t.carbs ? bar('Glucides', 'var(--run)', d.glucides, t.carbs, 'g') : '',
+    t.fat ? bar('Lipides', 'var(--velo)', d.lipides, t.fat, 'g') : '', t.sodium ? bar('Sodium', 'var(--text-2)', d.sodium, t.sodium, 'mg') : ''].join('');
+  const noWeight = !t.weight && (Object.keys(t.perKg).length) ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Ajoute ton poids dans <a href="profile.html#poids" style="color:var(--accent2)">ton profil</a> pour calculer les grammes.</div>' : '';
+  body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.train ? 'Jour d’entraînement' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}</div>${rows}${noWeight}`;
+}
+function openMacroGoals() {
+  const g = TS.macroGoals() || {};
+  ['train', 'rest'].forEach(k => ['prot', 'carbs', 'fat'].forEach(m => { document.getElementById('mg_' + k + '_' + m).value = ((g[k] || {})[m]) || ''; }));
+  document.getElementById('mg_sodium').value = g.sodium || '';
+  document.getElementById('macroGoalsModal').classList.add('open');
+}
+function closeMacroGoals() { document.getElementById('macroGoalsModal').classList.remove('open'); }
+function saveMacroGoalsForm() {
+  const v = id => document.getElementById(id).value;
+  const goals = { sodium: v('mg_sodium') };
+  ['train', 'rest'].forEach(k => { goals[k] = {}; ['prot', 'carbs', 'fat'].forEach(m => { goals[k][m] = v('mg_' + k + '_' + m); }); });
+  TS.saveMacroGoals(goals);
+  closeMacroGoals();
+  renderMacroGoals();
+  TS.toast('Objectifs enregistrés');
 }
 
 function renderDayKPIs() {
