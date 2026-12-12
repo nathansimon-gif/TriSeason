@@ -453,8 +453,8 @@ async function main() {
   });
 
   // Strava (faux Strava et faux serveur ORKA : aucun vrai compte n'est utilisé)
-  async function stravaUser() {
-    const v = await newUser();
+  async function stravaUser(data) {
+    const v = await newUser(data ? { data } : undefined);
     const calls = [];
     // Réglages Strava remplacés par ceux du test (faux serveur)
     await v.ctx.route(/\/app\.js/, async r => {
@@ -515,6 +515,23 @@ async function main() {
     assert(r.card.includes('Léa Test'), 'carte Profil : ' + r.card.slice(0, 80));
     assert(v.calls.some(c => c.startsWith('/strava/token') && c.includes('code-1')) && v.calls.some(c => c === 'strava Bearer acces-1'), 'appels : ' + v.calls.join(' | '));
     return '1 ajoutée, 1 reliée, 1 ignorée';
+  });
+
+  await test('Strava : les calories de Strava remplacent celles de la montre ; calories fixées (ou saisies) gardées', async () => {
+    const data = sampleData();
+    data.sessions.find(s => s.id === 's1').kcal = 1250;                                   // chiffre de la montre, séance reliée à Strava 501
+    data.sessions.push({ id: 'fixe', date: day(-2), sport: 'run', duration: 1, distance: 10, strava_id: 502, kcal: 999, kcal_set: true });   // saisie à la main
+    const v = await stravaUser(data);
+    await v.ctx.addInitScript(() => sessionStorage.setItem('triseason_strava_state', 'etat-ok'));
+    await v.page.goto(`${BASE}/profile.html?state=etat-ok&code=code-1&scope=read,activity:read_all`);
+    await v.page.waitForFunction(() => TS.getData().strava && TS.getData().strava.last_sync, null, { timeout: 8000 });
+    const r = await v.page.evaluate(() => TS.getData().sessions.filter(s => s.id === 's1' || s.id === 'fixe').map(s => ({ id: s.id, kcal: s.kcal, set: s.kcal_set })));
+    await v.ctx.close();
+    assert(!v.errors.length, 'erreur JavaScript : ' + v.errors[0]);
+    const s1 = r.find(x => x.id === 's1'), fixe = r.find(x => x.id === 'fixe');
+    assert(s1.kcal === 1104 && s1.set === true, 'calories de Strava non reprises : ' + JSON.stringify(s1));
+    assert(fixe.kcal === 999 && fixe.set === true, 'calories fixées écrasées : ' + JSON.stringify(fixe));
+    assert(!v.calls.includes('détail 502'), 'séance aux calories fixées relue chez Strava');
   });
 
   await test('Strava : limite de comptes atteinte → message clair, archive proposée', async () => {

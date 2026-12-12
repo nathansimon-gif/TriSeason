@@ -130,8 +130,10 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   `STRAVA_CLIENT_ID` et `TS_SERVER_URL` en haut du bloc Strava : vides = carte
   Strava cachée. Jetons dans `data.strava` (retirés de l'export). Les **kcal**
   ne sont pas dans la liste des activités : `stravaFillCalories` lit le détail
-  (`/activities/{id}`) des séances Strava des 30 derniers jours sans kcal, 15 au
-  plus par synchro (limite Strava 100 requêtes / 15 min pour toute l'appli).
+  (`/activities/{id}`) des séances Strava des 30 derniers jours, 15 au plus par
+  synchro (limite Strava 100 requêtes / 15 min pour toute l'appli). **Strava est la
+  référence** : son chiffre remplace celui d'un fichier de montre (séance reliée) ;
+  `kcal_set` = calories fixées (venues de Strava ou saisies à la main), plus jamais remplacées.
 - `tools/server/` : petit serveur Cloudflare Workers (gratuit) qui garde la clé
   secrète Strava (échange et renouvellement des jetons, déconnexion) et relaie
   la recherche Open Food Facts, et envoie les rappels (notifications). N'enregistre ni séance ni repas. Mise en place : son README.
