@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261212a"></script>
+  <script src="theme.js?v=20261212b"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261212a"></script>
+  <script src="auth-guard.js?v=20261212b"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>ORKA — Forme & Prévisions</title>
-  <link rel="stylesheet" href="style.css?v=20261212a">
+  <link rel="stylesheet" href="style.css?v=20261212b">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .confidence-badge {
@@ -232,7 +232,7 @@
   <!-- ── Options santé facultatives : une ligne chacune tant qu'elles ne sont pas activées ── -->
   <div class="card" style="margin-bottom:12px" id="healthOptsCard">
     <div class="card__title" style="display:flex;align-items:center;gap:8px">Options santé
-      <span class="tip-icon" data-tip="Deux options facultatives, désactivées au départ. Chacune demande ton accord à part et peut être retirée à tout moment (tout est alors effacé). Ces informations ne sont montrées à personne d'autre.">?</span></div>
+      <span class="tip-icon" data-tip="Des options facultatives, désactivées au départ. Chacune demande ton accord à part et peut être retirée à tout moment (tout est alors effacé). Ces informations ne sont montrées à personne d'autre.">?</span></div>
     <div class="opt-row" id="optRowHealth">
       <div><b>Blessures, maladie et reprise</b><span>Tes défis s'adaptent pendant un arrêt.</span></div>
       <button class="btn btn--ghost btn--sm" onclick="openHealthOpt('healthCard')">Découvrir</button>
@@ -326,7 +326,7 @@
   <a href="forme.html" class="mobile-nav__item active"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg></span>Forme</a>
 </nav>
 
-<script src="app.js?v=20261212a"></script>
+<script src="app.js?v=20261212b"></script>
 <script>
 let charts = {};
 Chart.defaults.animation = false;
@@ -634,12 +634,13 @@ const optOpen = { healthCard: false, cycleCard: false };
 function openHealthOpt(id) { optOpen[id] = true; renderHealthOpts(); const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start' }); }
 function renderHealthOpts() {
   const on = { healthCard: TS.healthEnabled(), cycleCard: TS.cycleEnabled() };
+  const offered = { healthCard: true, cycleCard: TS.cycleOptionShown() };   // cycle : pas proposé aux hommes
   ['healthCard', 'cycleCard'].forEach(id => {
-    const show = on[id] || optOpen[id];
+    const show = offered[id] && (on[id] || optOpen[id]);
     document.getElementById(id).style.display = show ? '' : 'none';
-    document.getElementById(id === 'healthCard' ? 'optRowHealth' : 'optRowCycle').style.display = show ? 'none' : '';
+    document.getElementById(id === 'healthCard' ? 'optRowHealth' : 'optRowCycle').style.display = show || !offered[id] ? 'none' : '';
   });
-  document.getElementById('healthOptsCard').style.display = (on.healthCard || optOpen.healthCard) && (on.cycleCard || optOpen.cycleCard) ? 'none' : '';
+  document.getElementById('healthOptsCard').style.display = (on.healthCard || optOpen.healthCard) && (!offered.cycleCard || on.cycleCard || optOpen.cycleCard) ? 'none' : '';
 }
 function openOptFromHash() {
   const id = location.hash.slice(1);

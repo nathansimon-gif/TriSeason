@@ -112,6 +112,9 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   réponses dans `data.profile` : `level` (debut / regulier / competition), `goal`, `weekly_sessions` ('1-2'… '7+', `welcomeTarget` = départ du défi
   de la semaine sans séance récente), `devices`, `age`, `nutrition_later` (`nutritionLater` : défi d'eau au lieu des repas tant qu'aucun repas), `hydro_goal` ;
   + « Mes sports », poids du jour et course préparée (`saveCompetition`) ;
+  **sexe** (facultatif, `data.profile.sex` = 'f' / 'h' / rien, réglé dans Profil → Mon profil) : `TS.bmr(poids, taille, âge, sexe)` = métabolisme de base
+  Mifflin-St Jeor (+5 sans sexe précisé ou homme, −161 femme), à utiliser partout au lieu de la formule écrite à la main ; `TS.cycleOptionShown()` :
+  l'option « Cycle menstruel » (Forme, Profil) n'est pas proposée à un homme, sauf si elle était déjà activée (gardée pour pouvoir l'effacer) ;
   **résumé du mois** : `monthSummary(ym)` (calcul) / `monthSummaryPages` / `showMonthSummary(ym)` (pages plein écran `.ms`),
   affiché une fois à l'ouverture du Dashboard pour le mois écoulé (`maybeShowMonthSummary`, appelé par `showNews` quand il n'y a
   pas de nouveauté ; `data.month_seen` = dernier mois vu), par le bouton « Résumé du mois » du calendrier, et par la liste des mois de Profil (`#resumes`, `renderMonthList`) ;

@@ -1666,6 +1666,50 @@ async function main() {
     assert(/5,5\/10 en moyenne \(2 séances\), contre 2,5\/10 le reste du temps \(2 séances\)/.test(r.note) && /pas une preuve/.test(r.note), 'comparaison : ' + r.note);
   });
 
+  await test('Sexe du profil : métabolisme de base adapté, cycle menstruel masqué pour un homme', async () => {
+    const withSex = (sex, extra) => { const d = sampleData(); d.profile = { ...d.profile, age: 30, height: 175, ...(sex ? { sex } : {}) }; return Object.assign(d, extra || {}); };
+    // 70 kg, 175 cm, 30 ans : Mifflin = 1648,75 (homme ou non précisé), −166 pour une femme
+    let v = await newUser({ data: withSex(null), ctxOpts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(900);
+    const none = await v.page.evaluate(() => ({ bmr: TS.bmr(70, 175, 30), woman: TS.bmr(70, 175, 30, 'f'), man: TS.bmr(70, 175, 30, 'h'), tile: document.getElementById('energyBalance').textContent }));
+    await v.page.goto(`${BASE}/forme.html`); await v.page.waitForTimeout(700);
+    const formeNone = await v.page.evaluate(() => ({ row: getComputedStyle(document.getElementById('optRowCycle')).display, opts: getComputedStyle(document.getElementById('healthOptsCard')).display }));
+    await v.ctx.close();
+    assert(none.bmr === 1649 && none.man === 1649 && none.woman === 1483, 'formule : ' + JSON.stringify(none));
+    assert(none.tile.includes('1649'), 'carte nutrition sans sexe : ' + none.tile.slice(0, 120));
+    assert(formeNone.row !== 'none' && formeNone.opts !== 'none', 'cycle proposé sans sexe : ' + JSON.stringify(formeNone));
+    // Femme : calcul adapté, cycle proposé
+    v = await newUser({ data: withSex('f') });
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(900);
+    const woman = await v.page.evaluate(() => document.getElementById('energyBalance').textContent);
+    await v.page.goto(`${BASE}/forme.html`); await v.page.waitForTimeout(700);
+    const formeF = await v.page.evaluate(() => getComputedStyle(document.getElementById('optRowCycle')).display);
+    await v.ctx.close();
+    assert(woman.includes('1483') && formeF !== 'none', 'femme : ' + woman.slice(0, 120) + ' / ' + formeF);
+    // Homme : cycle masqué (ligne, carte, réglage de Profil) ; déjà activé : gardé pour pouvoir l'effacer
+    v = await newUser({ data: withSex('h') });
+    await v.page.goto(`${BASE}/forme.html#cycleCard`); await v.page.waitForTimeout(800);
+    const formeH = await v.page.evaluate(() => ({ row: getComputedStyle(document.getElementById('optRowCycle')).display, card: getComputedStyle(document.getElementById('cycleCard')).display,
+      opts: getComputedStyle(document.getElementById('healthOptsCard')).display, health: getComputedStyle(document.getElementById('optRowHealth')).display }));
+    await v.page.goto(`${BASE}/profile.html#parametres`); await v.page.waitForTimeout(900);
+    const profH = await v.page.evaluate(() => getComputedStyle(document.getElementById('cycleCard')).display);
+    await v.ctx.close();
+    assert(formeH.row === 'none' && formeH.card === 'none' && formeH.health !== 'none' && formeH.opts !== 'none', 'homme, Forme : ' + JSON.stringify(formeH));
+    assert(profH === 'none', 'homme, Profil : bloc cycle visible');
+    const d = withSex('h'); d.cycle = { mode: 'naturel', starts: [], period_days: 5, signs: {}, consent: { version: 99, at: 1 } };
+    v = await newUser({ data: d });
+    await v.page.goto(`${BASE}/forme.html`); await v.page.waitForTimeout(800);
+    const kept = await v.page.evaluate(() => getComputedStyle(document.getElementById('cycleCard')).display);
+    // Formulaire de profil : le sexe se règle et s'enregistre
+    await v.page.goto(`${BASE}/profile.html`); await v.page.waitForTimeout(800);
+    await v.page.evaluate(() => { openEditModal(); document.getElementById('p_sex').value = 'f'; saveProfile(); });
+    const saved = await v.page.evaluate(() => TS.getData().profile.sex);
+    assert(!v.errors.length, v.errors[0]);
+    await v.ctx.close();
+    assert(kept !== 'none', 'cycle déjà activé masqué chez un homme');
+    assert(saved === 'f', 'sexe non enregistré : ' + saved);
+  });
+
   await test('Cycle menstruel : accord à part, durée moyenne, phase, prévision, comparaison, calendrier, modes, effacement', async () => {
     const v = await newUser({ ctxOpts: { viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true } });
     await v.page.goto(`${BASE}/forme.html#cycleCard`); await v.page.waitForTimeout(700);
