@@ -64,6 +64,7 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   à utiliser partout au lieu de relire `hydration` ou les repas seuls ;
   **sodium** (mg) : repas `m.sodium` (rempli par les produits Open Food Facts : `sodium_100g` en g × 1000, sinon `salt_100g` × 400 ; `products[].na` = mg pour 100 g),
   ravitaillement `f.sodium` par unité (`fuelSodium`, préréglages `[nom, glucides, protéines, sodium]` : seulement les valeurs sûres, ex. Tailwind), total du jour `dayIntake(day).sodium` ;
+  **objectifs en g/kg** : `data.nutrition.macroGoals = {train:{prot,carbs,fat}, rest:{…}, sodium}` (g/kg, sodium en mg/jour ; repos vide = valeurs d'entraînement ; `macroGoals` / `saveMacroGoals` / `macroTargets(jour)` : jour d'entraînement = au moins une séance ce jour-là, poids = `bodyWeightOn`), carte « Objectifs du jour » (`#macroGoalsCard`) et fenêtre `#macroGoalsModal` dans nutrition.html ;
   la liste d'aliments écrite à la main (`FOODS`) n'a pas de sodium (CIQUAL doit la remplacer) ;
   objectifs (`data.goals[sport]`) : `goalPeriodValue` / `goalStreak` (série de semaines ou de mois atteints d'affilée) ;
   `getPlans` / `savePlan` / `planStatuses` : séances prévues (`data.plans`), reconnues

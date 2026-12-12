@@ -1736,6 +1736,37 @@ function dayIntake(day, data = getData()) {
   r.water = r.waterNoted + r.fuelMl;
   return r;
 }
+// Objectifs nutritionnels : protéines, glucides et lipides en g par kg de poids, au choix pour un jour
+// d'entraînement et pour un jour de repos (un jour de repos sans valeur reprend celle du jour d'entraînement) ;
+// sodium en mg par jour. Rangés dans data.nutrition.macroGoals = { train: {prot, carbs, fat}, rest: {…}, sodium }.
+const MACRO_LIMITS = { prot: 4, carbs: 15, fat: 3, sodium: 10000 };
+function macroGoals(data = getData()) { return (data.nutrition || {}).macroGoals || null; }
+function saveMacroGoals(goals) {
+  const clean = v => { const n = Number(String(v).replace(',', '.')); return v !== '' && v != null && isFinite(n) && n > 0 ? n : null; };
+  const out = {};
+  ['train', 'rest'].forEach(t => {
+    const o = {};
+    ['prot', 'carbs', 'fat'].forEach(k => { const n = clean(((goals || {})[t] || {})[k]); if (n != null) o[k] = Math.min(n, MACRO_LIMITS[k]); });
+    if (Object.keys(o).length) out[t] = o;
+  });
+  const na = clean((goals || {}).sodium); if (na != null) out.sodium = Math.min(Math.round(na), MACRO_LIMITS.sodium);
+  const data = getData();
+  data.nutrition = data.nutrition || { meals: [], hydration: {}, fuel: [] };
+  if (Object.keys(out).length) data.nutrition.macroGoals = out; else delete data.nutrition.macroGoals;
+  saveData(data);
+}
+// Objectifs d'un jour en grammes (poids du jour : pesée du jour ou la plus récente avant) ; null sans objectif.
+// train = jour avec au moins une séance. Sans poids connu : seul le sodium est donné.
+function macroTargets(day, data = getData()) {
+  const g = macroGoals(data);
+  if (!g) return null;
+  const train = (data.sessions || []).some(s => s.date === day);
+  const per = train ? (g.train || {}) : { ...(g.train || {}), ...(g.rest || {}) };
+  const w = bodyWeightOn(day, data), kg = w ? w.value : null;
+  const grams = k => (per[k] && kg ? Math.round(per[k] * kg) : null);
+  const r = { train, weight: kg, perKg: per, prot: grams('prot'), carbs: grams('carbs'), fat: grams('fat'), sodium: g.sodium || null };
+  return r.prot || r.carbs || r.fat || r.sodium ? r : null;
+}
 // Eau du jour (notée + boissons des ravitaillements), pour chaque jour qui en a
 function dailyWater(data = getData()) {
   const nutri = data.nutrition || {}, w = {};
@@ -4883,7 +4914,7 @@ window.TS = {
   cycleInfo, cyclePhaseOn, cyclePredicted, cyclePeriodDays, cycleImpact, CYCLE_MODES, CYCLE_SIGNS, CYCLE_PHASES, CYCLE_CONSENT_VERSION,
   CYCLE_PAIN_SIGNS, cycleHasPainSign, cyclePainOn, setCyclePain, cyclePainStats, FEEL_WORDS: FEEL_WORDS_FR, feelWord: v => FEEL_WORDS_FR[Math.round(v)] || '',
   healthPhase, healthPeriodsOn, healthWeekPhase, HEALTH_TYPES, HEALTH_STATUS, HEALTH_ZONES, HEALTH_CONSENT_VERSION,
-  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelSodium, fuelTotals, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
+  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelSodium, fuelTotals, macroGoals, saveMacroGoals, macroTargets, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
   stravaAvailable, getStrava, stravaConnect, stravaHandleRedirect, stravaSync, stravaSyncMessage,
   stravaDisconnect, stravaToSession, SERVER_URL: TS_SERVER_URL,
   pushSupported, pushNeedsInstall, pushPermission, pushPrefs, pushFacts, pushEnable, pushDisable, pushSetPrefs, pushTest, pushStop,
