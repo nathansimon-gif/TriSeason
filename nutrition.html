@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261212a"></script>
+  <script src="theme.js?v=20261212b"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261212a"></script>
+  <script src="auth-guard.js?v=20261212b"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261212a">
+  <link rel="stylesheet" href="style.css?v=20261212b">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -277,7 +277,7 @@
   <!-- Besoins énergétiques -->
   <div class="card" style="margin-bottom:12px">
     <div class="card__title">Besoins énergétiques et balance du jour
-      <span class="tip-icon" data-tip="Métabolisme de base (formule Mifflin-St Jeor) × facteur de vie quotidienne hors sport, plus une part des calories brûlées en séance. Les deux réglages sont modifiables. Complète ton profil pour des résultats plus précis.">?</span>
+      <span class="tip-icon" data-tip="Métabolisme de base (formule Mifflin-St Jeor, adaptée au sexe si tu l'as indiqué dans ton profil) × facteur de vie quotidienne hors sport, plus une part des calories brûlées en séance. Les deux réglages sont modifiables. Complète ton profil pour des résultats plus précis.">?</span>
     </div>
     <div id="energyBalance"></div>
   </div>
@@ -470,7 +470,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261212a"></script>
+<script src="app.js?v=20261212b"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -922,7 +922,7 @@ function dayKcalNeed(day) {
   if (goal != null && !isNaN(goal)) return goal;
   const p = TS.getProfile(), w = TS.getLatestWeight(), h = p.height, age = p.age;
   if (!w || !h || !age) return null;
-  const bmr = Math.round(10 * w + 6.25 * h - 5 * age + 5);
+  const bmr = TS.bmr(w, h, age);
   const burned = TS.getSessions().filter(s => s.date === day && s.kcal).reduce((a, s) => a + s.kcal, 0);
   return energyNeeds(bmr, burned, getEnergySettings()).total;
 }
@@ -2050,7 +2050,7 @@ function renderEnergyBalance() {
     el.innerHTML = '<div style="font-size:13px;color:var(--text-3)">Complète ton profil (âge, poids, taille) pour voir tes besoins. <a href="profile.html" style="color:var(--accent2)">Mon profil</a></div>';
     return;
   }
-  var bmr  = Math.round(10*w + 6.25*h - 5*age + 5);
+  var bmr  = TS.bmr(w, h, age);
   var cfg  = getEnergySettings();
   var sessions   = TS.getSessions().filter(function(s){ return s.date === currentDay && s.kcal; });
   var kcalBurned = sessions.reduce(function(a,s){ return a+(s.kcal||0); }, 0);

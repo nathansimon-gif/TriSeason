@@ -1353,6 +1353,10 @@ function getProfile() {
   return data.profile || {};
 }
 
+// Métabolisme de base (kcal/jour), formule de Mifflin-St Jeor : +5 sans sexe précisé ou pour un homme, −161 pour une femme.
+function bmr(weight, height, age, sex = (getData().profile || {}).sex) {
+  return Math.round(10 * weight + 6.25 * height - 5 * age + (sex === 'f' ? -161 : 5));
+}
 function saveProfile(profile) {
   const data = getData();
   data.profile = { ...(data.profile || {}), ...profile };
@@ -1885,6 +1889,11 @@ const CYCLE_MODES = { naturel: 'Cycle naturel', hormonal: 'Contraception hormona
 const CYCLE_SIGNS = { crampes: 'Crampes', fatigue: 'Fatigue', sommeil: 'Sommeil difficile', tete: 'Maux de tête',
   ballonnements: 'Ballonnements', moral: 'Moral bas', forme: 'Pleine forme' };
 const CYCLE_PHASES = { regles: 'Règles', folliculaire: 'Phase folliculaire', ovulation: 'Ovulation (estimée)', luteale: 'Phase lutéale' };
+// Sexe du profil (facultatif) : 'f', 'h' ou rien. Sert au métabolisme de base ; chez un homme, l'option
+// « Cycle menstruel » n'est pas proposée (sauf si elle était déjà activée : on la garde pour pouvoir l'effacer).
+function cycleOptionShown(data = getData()) {
+  return ((data.profile || {}).sex !== 'h') || cycleEnabled(data);
+}
 function cycleEnabled(data = getData()) {
   const c = data.cycle && data.cycle.consent;
   return !!(c && c.version >= CYCLE_CONSENT_VERSION);
@@ -4864,7 +4873,7 @@ window.TS = {
   GEAR_TERRAINS, GEAR_OFFROAD, gearTerrain, gearTerrainLabel, isVttSession, isOffroadSession, isTrailSession, gearChoices, gearAuto, GEAR_NONE, storeGear,
   toast, initTooltips,
   healthEnabled, enableHealth, disableHealth, getHealthPeriods, saveHealthPeriod, deleteHealthPeriod,
-  cycleEnabled, enableCycle, disableCycle, addPeriodStart, removePeriodStart, setCycleMode, setPeriodDays, toggleCycleSign,
+  bmr, cycleOptionShown, cycleEnabled, enableCycle, disableCycle, addPeriodStart, removePeriodStart, setCycleMode, setPeriodDays, toggleCycleSign,
   cycleInfo, cyclePhaseOn, cyclePredicted, cyclePeriodDays, cycleImpact, CYCLE_MODES, CYCLE_SIGNS, CYCLE_PHASES, CYCLE_CONSENT_VERSION,
   CYCLE_PAIN_SIGNS, cycleHasPainSign, cyclePainOn, setCyclePain, cyclePainStats, FEEL_WORDS: FEEL_WORDS_FR, feelWord: v => FEEL_WORDS_FR[Math.round(v)] || '',
   healthPhase, healthPeriodsOn, healthWeekPhase, HEALTH_TYPES, HEALTH_STATUS, HEALTH_ZONES, HEALTH_CONSENT_VERSION,

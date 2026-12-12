@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261212a"></script>
+  <script src="theme.js?v=20261212b"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261212a"></script>
+  <script src="auth-guard.js?v=20261212b"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Profil</title>
-  <link rel="stylesheet" href="style.css?v=20261212a">
+  <link rel="stylesheet" href="style.css?v=20261212b">
   <style>
     .avatar-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .avatar-actions { display: flex; gap: 10px; font-size: 11.5px; }
@@ -442,6 +442,12 @@
           <input class="form-input" type="number" id="p_height" placeholder="175">
         </div>
         <div class="form-group">
+          <label class="form-label">Sexe <span class="tip-icon" data-tip="Facultatif. Sert au calcul de ton métabolisme de base (nutrition). Si tu ne choisis rien, rien ne change. Si tu choisis « Homme », l'option Cycle menstruel n'est pas proposée.">?</span></label>
+          <select class="form-input" id="p_sex"><option value="">Non précisé</option><option value="f">Femme</option><option value="h">Homme</option></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
           <label class="form-label">Club / équipe</label>
           <input class="form-input" type="text" id="p_club" placeholder="ex: TC Brest">
         </div>
@@ -485,7 +491,7 @@
 </div>
 
 
-<script src="app.js?v=20261212a"></script>
+<script src="app.js?v=20261212b"></script>
 <script>
 function showAccountEmail(user) {
   const el = document.getElementById('accountEmail');
@@ -876,6 +882,7 @@ function renderHealthOption() {
 function renderCycleOption() {
   const el = document.getElementById('cycleBody');
   const data = TS.getData();
+  document.getElementById('cycleCard').style.display = TS.cycleOptionShown(data) ? '' : 'none';
   if (!TS.cycleEnabled(data)) {
     el.innerHTML = `Désactivée. Pour suivre ton cycle et le comparer à tes séances (accord à part).
       <div class="strava-actions"><a class="btn btn--sm" href="forme.html#cycleCard">Découvrir dans Forme</a></div>`;
@@ -1197,6 +1204,7 @@ function loadEditForm() {
   document.getElementById('p_name').value     = p.name     || '';
   document.getElementById('p_age').value      = p.age      || '';
   document.getElementById('p_height').value   = p.height   || '';
+  document.getElementById('p_sex').value      = p.sex      || '';
   document.getElementById('p_club').value     = p.club     || '';
   document.getElementById('p_fcmax').value    = p.fcmax    || '';
   document.getElementById('p_fcrest').value   = p.fcrest   || '';
@@ -1216,6 +1224,7 @@ function saveProfile() {
     name:      document.getElementById('p_name').value,
     age:       parseInt(document.getElementById('p_age').value)||null,
     height:    parseFloat(document.getElementById('p_height').value)||null,
+    sex:       document.getElementById('p_sex').value||null,
     club:      document.getElementById('p_club').value,
     fcmax:     parseInt(document.getElementById('p_fcmax').value)||null,
     fcrest:    parseInt(document.getElementById('p_fcrest').value)||null,
@@ -1227,6 +1236,7 @@ function saveProfile() {
   closeModal();
   renderProfile();
   renderFCZones();
+  renderCycleOption();
   TS.toast('Profil enregistré');
 }
 
