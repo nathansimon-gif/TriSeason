@@ -454,6 +454,27 @@ async function main() {
     return 'recherche, code-barres et enregistrement';
   });
 
+  await test('Saison : les totaux du Dashboard et du Profil ne comptent que l’année en cours', async () => {
+    const d = sampleData(); const y = new Date().getFullYear();
+    d.sessions = [
+      { id: 'a', date: `${y - 1}-06-01`, sport: 'nat', duration: 1, distance: 3, sensation: 3 },
+      { id: 'b', date: `${y - 1}-07-01`, sport: 'nat', duration: 1, distance: 3, sensation: 3 },
+      { id: 'c', date: `${y}-01-05`, sport: 'run', duration: 1, distance: 10, sensation: 3 },
+      { id: 'd', date: `${y}-01-06`, sport: 'velo', duration: 2, distance: 50, sensation: 3 }];
+    const v = await newUser({ data: d });
+    await v.page.goto(`${BASE}/profile.html`); await v.page.waitForTimeout(800);
+    const r = await v.page.evaluate(() => ({ cette: TS.getSeasonStats(), toutes: TS.getSeasonStats('all') }));
+    const titre = await v.page.textContent('#seasonTitle');
+    const nat = await v.page.locator('#seasonStats').textContent();
+    await v.page.goto(`${BASE}/index.html`); await v.page.waitForTimeout(1000);
+    const split = await v.page.textContent('#trendSplit');
+    assert(!v.errors.length, 'erreur JavaScript : ' + v.errors[0]);
+    await v.ctx.close();
+    assert(r.cette.nat.sessions === 0 && r.cette.total.sessions === 2 && r.toutes.total.sessions === 4, 'totaux : ' + JSON.stringify([r.cette.total, r.toutes.total]));
+    assert(titre === 'Saison ' + y && /0 km · 0 séances/.test(nat.replace(/\s+/g, ' ')), 'profil : ' + titre + ' · ' + nat);
+    assert(split.includes('Saison ' + y) && !/Natation/.test(split) && /Vélo 67 %/.test(split.replace(/\s+/g, ' ')), 'répartition Dashboard : ' + split);
+  });
+
   await test('Nutrition : recherche d’aliments courants (table Ciqual) avec sodium, avant Open Food Facts', async () => {
     const v = await newUser({ ciqual: true });
     await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, async r => {
@@ -1149,6 +1170,7 @@ async function main() {
     await v.page.click('text=Envoyer un test'); await v.page.waitForTimeout(300);
     assert(calls.some(c => c.path === '/push/test' && c.body.pid === subc.body.pid), 'test envoyé');
     await v.page.click('text=Désactiver les rappels'); await v.page.waitForSelector('text=Activer les rappels', { timeout: 5000 });
+    await v.page.waitForFunction(() => window.__unsub >= 1, null, { timeout: 5000 }).catch(() => {});
     const end = await v.page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem('triseason_push')), unsub: window.__unsub }));
     assert(calls.some(c => c.path === '/push/unsubscribe' && c.body.pid === subc.body.pid) && end.saved.on === false && !end.saved.pid && end.unsub === 1, 'désactivation : ' + JSON.stringify(end));
     assert(!v.errors.length, v.errors[0]);
