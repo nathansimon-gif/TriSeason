@@ -332,15 +332,15 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="off_q">Produit du commerce</label>
+        <label class="form-label" for="off_q">Aliment ou produit du commerce</label>
         <div class="off-search">
           <input class="form-input" id="off_q" type="search" enterkeyhint="search" autocomplete="off"
-                 placeholder="Nom ou code-barres (ex. compote Andros)" onkeydown="if(event.key==='Enter'){event.preventDefault();offSearch();}">
+                 placeholder="Nom ou code-barres (ex. riz, compote Andros)" onkeydown="if(event.key==='Enter'){event.preventDefault();offSearch();}">
           <button type="button" class="btn btn--sm" onclick="offSearch()">Chercher</button>
           <button type="button" class="btn btn--sm" onclick="offOpenScanner()">Scanner</button>
         </div>
         <div id="off_results"></div>
-        <div class="off-hint">Plat maison (pâtes carbonara, burger, hot-dog…) : écris-le simplement dans la description, plus de 300 aliments et plats sont reconnus.</div>
+        <div class="off-hint">Plat maison (pâtes carbonara, burger, hot-dog…) : écris-le simplement dans la description, plus de 300 aliments et plats sont reconnus. Riz, pâtes, semoule, lentilles… sont comptés cuits ; écris « cru » pour un poids avant cuisson (riz cru 80 g).</div>
       </div>
 
       <div class="form-group">
@@ -375,7 +375,7 @@
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Sodium (mg) <span class="tip-icon" data-tip="Rempli tout seul pour les produits trouvés avec la recherche (Open Food Facts). À compléter à la main sinon. Sur un emballage, le sel est écrit en grammes : sodium = sel × 400 (1 g de sel = 400 mg de sodium).">?</span></label>
+          <label class="form-label">Sodium (mg) <span class="tip-icon" data-tip="Rempli tout seul pour les produits de la recherche (Open Food Facts) et pour les aliments reconnus dans la description (table Ciqual, sans le sel ajouté à la cuisson ni à table : c’est un minimum). Laissé vide si un aliment n’a pas de valeur ; à compléter à la main. Sur un emballage, le sel est écrit en grammes : sodium = sel × 400 (1 g de sel = 400 mg de sodium).">?</span></label>
           <input class="form-input" type="number" min="0" step="1" id="m_sodium" placeholder="mg">
         </div>
       </div>
@@ -1126,12 +1126,48 @@ function offStatus(html) {
 }
 const OFF_ERROR = 'La recherche Open Food Facts est saturée pour le moment. Réessaie dans quelques minutes, essaie avec le code-barres (plus fiable), ou écris l’aliment dans la description.';
 
+// ── Table Ciqual (Anses) : aliments courants, sur l'appareil ─────────────────
+// ciqual.json (fabriqué par tools/ciqual/build.py) : [code, nom, kcal, prot., gluc., lip., sodium mg] pour 100 g.
+// Lu une seule fois, à la première recherche ; aucune donnée de l'utilisateur ne quitte l'appareil.
+let ciqualData = null, ciqualLoading = null;
+function loadCiqual() {
+  if (ciqualData) return Promise.resolve(ciqualData);
+  if (!ciqualLoading) ciqualLoading = fetch('ciqual.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(list => (ciqualData = list.map(f => ({ f, n: normalizeText(f[1]).replace(/[^a-z0-9 ]+/g, ' ') }))))
+    .catch(() => { ciqualLoading = null; return []; });
+  return ciqualLoading;
+}
+// Chaque mot tapé doit commencer un mot du nom ; les noms qui commencent par la recherche et les plus courts passent d'abord
+function ciqualSearch(q, max) {
+  const words = normalizeText(q).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean).map(w => w.length > 3 ? w.replace(/(?:s|x)$/, '') : w);
+  if (!words.length || !ciqualData) return [];
+  const found = [];
+  ciqualData.forEach(({ f, n }) => {
+    const tokens = n.split(' ');
+    let score = 0;
+    for (const w of words) {
+      const at = tokens.findIndex(t => t.startsWith(w));
+      if (at < 0) return;
+      score += at;
+    }
+    found.push({ f, score: score * 20 + f[1].length });
+  });
+  return found.sort((a, b) => a.score - b.score).slice(0, max).map(({ f }) => ({
+    code: 'ciqual:' + f[0], name: f[1], brand: '', pack: '', src: 'ciqual',
+    kcal: f[2] || 0, p: f[3] || 0, g: f[4] || 0, l: f[5] || 0, na: f[6] || 0, serving: null }));
+}
+
 async function offSearch() {
   const q = document.getElementById('off_q').value.trim();
   if (!q) { document.getElementById('off_q').focus(); return; }
   if (/^\d{8,14}$/.test(q)) return offLookup(q);
   const seq = ++offSeq;
   offStatus('<span class="spinner"></span>Recherche…');
+  // Aliments courants (table Ciqual, sur l'appareil) : affichés tout de suite, avant la réponse d'Open Food Facts
+  await loadCiqual();
+  if (seq !== offSeq) return;
+  const common = ciqualSearch(q, 6);
+  if (common.length) { offFound = common; renderOffResults(q, true); }
   try {
     // Par le serveur ORKA s'il est en place (nouvelle recherche, plus rapide),
     // sinon directement l'ancienne recherche d'Open Food Facts.
@@ -1152,10 +1188,14 @@ async function offSearch() {
     const list = await offWithNutrients(raw);
     if (seq !== offSeq) return;
     const seen = new Set();
-    offFound = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
+    const shop = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
       .filter(x => { const k = [x.name, x.brand, x.pack, Math.round(x.kcal)].join('|').toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, 8);
+    offFound = common.concat(shop);
     renderOffResults(q);
-  } catch (e) { if (seq === offSeq) offStatus(OFF_ERROR); }
+  } catch (e) {
+    if (seq !== offSeq) return;
+    if (common.length) renderOffResults(q, true, true); else offStatus(OFF_ERROR);
+  }
 }
 
 // Plus un produit est détaillé (marque, poids du paquet), plus il passe haut dans la liste
@@ -1196,14 +1236,17 @@ async function offLookup(code) {
 
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
-function renderOffResults(q) {
+// pending : la recherche des produits du commerce continue ; failed : elle n'a pas abouti (les aliments Ciqual restent proposés)
+function renderOffResults(q, pending, failed) {
   if (!offFound.length) { offStatus('Aucun produit trouvé pour « ' + escHtml(q) + ' ». Essaie un autre nom, la marque, ou le code-barres.'); return; }
   document.getElementById('off_results').innerHTML = '<div class="off-list">' + offFound.map((p, i) =>
     `<button type="button" class="off-item" id="off_item_${i}" onclick="selectOffProduct(${i})">
-      <span>${escHtml(p.name)}${p.brand || p.pack ? ' <span class="off-item__brand">– ' + escHtml([p.brand, p.pack].filter(Boolean).join(' – ')) + '</span>' : ''}</span>
-      <span class="off-item__macros">${Math.round(p.g)} g gluc. · ${Math.round(p.kcal)} kcal /100 g</span>
+      <span>${escHtml(p.name)}${p.src === 'ciqual' ? ' <span class="off-item__brand">– Ciqual</span>' : p.brand || p.pack ? ' <span class="off-item__brand">– ' + escHtml([p.brand, p.pack].filter(Boolean).join(' – ')) + '</span>' : ''}</span>
+      <span class="off-item__macros">${p.src === 'ciqual' ? '' : Math.round(p.g) + ' g gluc. · '}${Math.round(p.kcal)} kcal /100 g</span>
     </button><div id="off_qty_${i}"></div>`).join('') + '</div>'
-    + (offFound.some(p => !p.brand) ? '<div class="off-status">Certains produits n’ont que leur nom dans Open Food Facts. Ajoute la marque pour être plus précis (« jambon herta »).</div>' : '');
+    + (pending ? '<div class="off-status"><span class="spinner"></span>Recherche des produits du commerce…</div>' : '')
+    + (failed ? '<div class="off-status">' + OFF_ERROR + '</div>' : '')
+    + (!pending && !failed && offFound.some(p => !p.brand && p.src !== 'ciqual') ? '<div class="off-status">Certains produits n’ont que leur nom dans Open Food Facts. Ajoute la marque pour être plus précis (« jambon herta »).</div>' : '');
 }
 
 function selectOffProduct(i) {
@@ -1347,364 +1390,364 @@ function offCloseScanner() {
 // ── Food database (per 100g unless noted) ────────────────────────────────────
 const FOODS = [
   // ── FÉCULENTS & CÉRÉALES ─────────────────────────────────────────────────
-  { keys:["riz blanc","riz basmati","riz","rice"],                    g:28, p:2.5, l:0.3, portion:150, unit:"g" },
-  { keys:["riz complet","riz brun"],                                  g:23, p:2.8, l:0.9, portion:150, unit:"g" },
-  { keys:["pâtes","pasta","spaghetti","tagliatelles","linguine","fusilli","penne"], g:25, p:3.5, l:0.5, portion:180, unit:"g" },
-  { keys:["pâtes complètes"],                                         g:22, p:4.5, l:0.8, portion:180, unit:"g" },
-  { keys:["pain complet","pain aux céréales"],                        g:42, p:9,   l:3,   portion:60,  unit:"g" },
-  { keys:["pain","baguette","toast","tartine","pain blanc"],          g:50, p:8,   l:2,   portion:60,  unit:"g" },
-  { keys:["pain de mie"],                                             g:48, p:8,   l:4,   portion:50,  unit:"g" },
-  { keys:["pomme de terre","pommes de terre"],                        g:17, p:2,   l:0.1, portion:200, unit:"g" },
-  { keys:["patate douce"],                                            g:20, p:1.6, l:0.1, portion:200, unit:"g" },
-  { keys:["patates","frites"],                                        g:30, p:3,   l:8,   portion:150, unit:"g" },
-  { keys:["flocon avoine","flocon","avoine","porridge","gruau"],      g:60, p:11,  l:7,   portion:60,  unit:"g" },
-  { keys:["granola","muesli"],                                        g:60, p:9,   l:10,  portion:50,  unit:"g" },
-  { keys:["quinoa"],                                                  g:21, p:4,   l:2,   portion:150, unit:"g" },
-  { keys:["boulgour","blé","semoule","couscous"],                     g:23, p:3.5, l:0.5, portion:150, unit:"g" },
-  { keys:["sarrasin","galette de sarrasin"],                          g:20, p:3.4, l:0.9, portion:100, unit:"g" },
-  { keys:["maïs","polenta","maïzena"],                                g:19, p:2,   l:0.5, portion:150, unit:"g", ing:true },
-  { keys:["céréale","corn flakes"],                                   g:74, p:8,   l:3,   portion:40,  unit:"g" },
-  { keys:["crêpe","pancake"],                                         g:20, p:3.5, l:4,   portion:2,   unit:"unité", name:"crêpe" },
-  { keys:["galette de riz","galette de maïs"],                        g:80, p:7,   l:2,   portion:1,   unit:"unité", name:"galette" },
-  { keys:["brioche"],                                                 g:50, p:7,   l:12,  portion:60,  unit:"g" },
-  { keys:["croissant"],                                               g:46, p:8,   l:21,  portion:1,   unit:"unité", name:"croissant" },
+  { keys:["riz blanc","riz basmati","riz","rice"],                    g:28, p:2.5, l:0.3, na:18, portion:150, unit:"g", raw:{ g:78, p:7.4, l:0.8, na:2.3, portion:70 } },
+  { keys:["riz complet","riz brun"],                                  g:23, p:2.8, l:0.9, na:14, portion:150, unit:"g", raw:{ g:71, p:7.4, l:2.8, na:4.1, portion:70 } },
+  { keys:["pâtes","pasta","spaghetti","tagliatelles","linguine","fusilli","penne"], g:25, p:3.5, l:0.5, na:19, portion:180, unit:"g", raw:{ g:73, p:13, l:1.6, na:6.2, portion:80 } },
+  { keys:["pâtes complètes"],                                         g:22, p:4.5, l:0.8, na:15, portion:180, unit:"g", raw:{ g:73, p:13, l:1.6, na:6.2, portion:80 } },
+  { keys:["pain complet","pain aux céréales"],                        g:42, p:9,   l:3, na:470,   portion:60,  unit:"g" },
+  { keys:["pain","baguette","toast","tartine","pain blanc"],          g:50, p:8,   l:2, na:491,   portion:60,  unit:"g" },
+  { keys:["pain de mie"],                                             g:48, p:8,   l:4, na:429,   portion:50,  unit:"g" },
+  { keys:["pomme de terre","pommes de terre"],                        g:17, p:2,   l:0.1, na:21, portion:200, unit:"g" },
+  { keys:["patate douce"],                                            g:20, p:1.6, l:0.1, na:32, portion:200, unit:"g" },
+  { keys:["patates","frites"],                                        g:30, p:3,   l:8, na:156,   portion:150, unit:"g" },
+  { keys:["flocon avoine","flocon","avoine","porridge","gruau"],      g:60, p:11,  l:7, na:4,   portion:60,  unit:"g" },
+  { keys:["granola","muesli"],                                        g:60, p:9,   l:10, na:37,  portion:50,  unit:"g" },
+  { keys:["quinoa"],                                                  g:21, p:4,   l:2, na:6,   portion:150, unit:"g", raw:{ g:58, p:14, l:6.1, na:5, portion:70 } },
+  { keys:["boulgour","blé","semoule","couscous"],                     g:23, p:3.5, l:0.5, na:14, portion:150, unit:"g", raw:{ g:68, p:13, l:1.4, na:9, portion:70 } },
+  { keys:["sarrasin","galette de sarrasin"],                          g:20, p:3.4, l:0.9, na:1, portion:100, unit:"g" },
+  { keys:["maïs","polenta","maïzena"],                                g:19, p:2,   l:0.5, na:236, portion:150, unit:"g", ing:true },
+  { keys:["céréale","corn flakes"],                                   g:74, p:8,   l:3, na:174,   portion:40,  unit:"g" },
+  { keys:["crêpe","pancake"],                                         g:20, p:3.5, l:4, na:94,   portion:2,   unit:"unité", name:"crêpe" },
+  { keys:["galette de riz","galette de maïs"],                        g:7, p:0.8,   l:0.3, na:7.9,   portion:1,   unit:"unité", name:"galette" },
+  { keys:["brioche"],                                                 g:50, p:7,   l:12, na:401,  portion:60,  unit:"g" },
+  { keys:["croissant"],                                               g:46, p:8,   l:21, na:477,  portion:1,   unit:"unité", name:"croissant" },
   // ── LÉGUMINEUSES ─────────────────────────────────────────────────────────
-  { keys:["lentille","lentilles"],                                    g:20, p:9,   l:0.5, portion:150, unit:"g" },
-  { keys:["pois chiche","pois chiches","houmous"],                                   g:17, p:5,   l:2.5, portion:150, unit:"g" },
-  { keys:["haricot rouge","haricot blanc","haricot"],                 g:14, p:7,   l:0.5, portion:150, unit:"g" },
-  { keys:["fève","édamame"],                                          g:10, p:7,   l:0.4, portion:100, unit:"g" },
-  { keys:["soja","pousse de soja"],                                   g:4,  p:7,   l:2,   portion:100, unit:"g" },
+  { keys:["lentille","lentilles"],                                    g:20, p:9,   l:0.5, na:5.8, portion:150, unit:"g", raw:{ g:44, p:25, l:1.8, na:0, portion:70 } },
+  { keys:["pois chiche","pois chiches","houmous"],                                   g:17, p:5,   l:2.5, na:11, portion:150, unit:"g", raw:{ g:48, p:20, l:6, na:24, portion:70 } },
+  { keys:["haricot rouge","haricot blanc","haricot"],                 g:14, p:7,   l:0.5, na:8.4, portion:150, unit:"g", raw:{ g:46, p:22, l:1.1, na:12, portion:70 } },
+  { keys:["fève","édamame"],                                          g:10, p:7,   l:0.4, na:10, portion:100, unit:"g" },
+  { keys:["soja","pousse de soja"],                                   g:4,  p:7,   l:2, na:28,   portion:100, unit:"g" },
   // ── VIANDES ──────────────────────────────────────────────────────────────
-  { keys:["poulet","blanc de poulet","filet de poulet"],              g:0,  p:25,  l:3,   portion:120, unit:"g" },
-  { keys:["cuisse de poulet"],                                        g:0,  p:21,  l:8,   portion:130, unit:"g" },
-  { keys:["dinde","escalope de dinde"],                               g:0,  p:24,  l:2,   portion:120, unit:"g" },
-  { keys:["boeuf","steak","bifteck","viande hachée","haché"],         g:0,  p:26,  l:14,  portion:150, unit:"g" },
-  { keys:["veau"],                                                    g:0,  p:28,  l:5,   portion:120, unit:"g" },
-  { keys:["porc","côte de porc","rôti de porc"],                      g:0,  p:24,  l:10,  portion:120, unit:"g" },
-  { keys:["agneau"],                                                  g:0,  p:22,  l:16,  portion:120, unit:"g" },
-  { keys:["jambon blanc","jambon cuit"],                              g:0,  p:17,  l:4,   portion:60,  unit:"g", ing:true },
-  { keys:["jambon sec","prosciutto","serrano"],                       g:0,  p:25,  l:10,  portion:40,  unit:"g", ing:true },
-  { keys:["bacon","lardons"],                                         g:0,  p:15,  l:20,  portion:30,  unit:"g", ing:true },
-  { keys:["saucisse","merguez","chipolata"],                          g:1,  p:12,  l:20,  portion:80,  unit:"g", ing:true },
+  { keys:["poulet","blanc de poulet","filet de poulet"],              g:0,  p:25,  l:3, na:43,   portion:120, unit:"g" },
+  { keys:["cuisse de poulet"],                                        g:0,  p:21,  l:8, na:104,   portion:130, unit:"g" },
+  { keys:["dinde","escalope de dinde"],                               g:0,  p:24,  l:2, na:118,   portion:120, unit:"g" },
+  { keys:["boeuf","steak","bifteck","viande hachée","haché"],         g:0,  p:26,  l:14, na:68,  portion:150, unit:"g" },
+  { keys:["veau"],                                                    g:0,  p:28,  l:5, na:75,   portion:120, unit:"g" },
+  { keys:["porc","côte de porc","rôti de porc"],                      g:0,  p:24,  l:10, na:47,  portion:120, unit:"g" },
+  { keys:["agneau"],                                                  g:0,  p:22,  l:16, na:86,  portion:120, unit:"g" },
+  { keys:["jambon blanc","jambon cuit"],                              g:0,  p:17,  l:4, na:722,   portion:60,  unit:"g", ing:true },
+  { keys:["jambon sec","prosciutto","serrano"],                       g:0,  p:25,  l:10, na:2250,  portion:40,  unit:"g", ing:true },
+  { keys:["bacon","lardons"],                                         g:0,  p:15,  l:20, na:1100,  portion:30,  unit:"g", ing:true },
+  { keys:["saucisse","merguez","chipolata"],                          g:1,  p:12,  l:20, na:698,  portion:80,  unit:"g", ing:true },
   // ── POISSONS & FRUITS DE MER ──────────────────────────────────────────────
-  { keys:["saumon"],                                    g:0,  p:20,  l:13,  portion:150, unit:"g", ing:true },
-  { keys:["thon","thon en conserve"],                                 g:0,  p:26,  l:1,   portion:100, unit:"g", ing:true },
-  { keys:["cabillaud","colin","lieu","merlu","daurade","bar"],        g:0,  p:18,  l:1,   portion:150, unit:"g", ing:true },
-  { keys:["sardine","maquereau"],                                     g:0,  p:19,  l:12,  portion:100, unit:"g", ing:true },
-  { keys:["crevette","crevettes"],                                    g:0,  p:18,  l:1.5, portion:100, unit:"g", ing:true },
-  { keys:["moule","moules"],                                          g:4,  p:12,  l:2,   portion:150, unit:"g", ing:true },
+  { keys:["saumon"],                                    g:0,  p:20,  l:13, na:45,  portion:150, unit:"g", ing:true },
+  { keys:["thon","thon en conserve"],                                 g:0,  p:26,  l:1, na:78,   portion:100, unit:"g", ing:true },
+  { keys:["cabillaud","colin","lieu","merlu","daurade","bar"],        g:0,  p:18,  l:1, na:65,   portion:150, unit:"g", ing:true },
+  { keys:["sardine","maquereau"],                                     g:0,  p:19,  l:12, na:101,  portion:100, unit:"g", ing:true },
+  { keys:["crevette","crevettes"],                                    g:0,  p:18,  l:1.5, na:640, portion:100, unit:"g", ing:true },
+  { keys:["moule","moules"],                                          g:4,  p:12,  l:2, na:339,   portion:150, unit:"g", ing:true },
   // ── OEUFS & PRODUITS LAITIERS ─────────────────────────────────────────────
-  { keys:["oeuf","omelette"],                                         g:0.5,p:6.5, l:5,   portion:1,   unit:"unité", name:"oeuf" },
-  { keys:["oeuf dur"],                                                g:0.5,p:6.5, l:5,   portion:1,   unit:"unité", name:"oeuf dur" },
-  { keys:["lait entier"],                                             g:5,  p:3.2, l:3.5, portion:250, unit:"ml" },
-  { keys:["lait","lait demi-écrémé","lait écrémé"],                  g:5,  p:3.4, l:1.6, portion:250, unit:"ml" },
-  { keys:["lait chocolaté","lait choco","chocolat chaud"],            g:17, p:3.5, l:3.5, portion:250, unit:"ml" },
-  { keys:["yaourt nature","yaourt","yogurt"],                         g:6,  p:4,   l:2,   portion:125, unit:"g" },
-  { keys:["yaourt grec"],                                             g:4,  p:9,   l:5,   portion:150, unit:"g" },
-  { keys:["skyr"],                                                    g:4,  p:11,  l:0.3, portion:150, unit:"g" },
-  { keys:["fromage blanc","faisselle"],                               g:4,  p:8,   l:0.5, portion:200, unit:"g" },
-  { keys:["cottage cheese","cottage"],                                g:3,  p:11,  l:4,   portion:150, unit:"g" },
+  { keys:["oeuf","omelette"],                                         g:0.5,p:6.5, l:5, na:62,   portion:1,   unit:"unité", name:"oeuf" },
+  { keys:["oeuf dur"],                                                g:0.5,p:6.5, l:5, na:62,   portion:1,   unit:"unité", name:"oeuf dur" },
+  { keys:["lait entier"],                                             g:5,  p:3.2, l:3.5, na:47, portion:250, unit:"ml" },
+  { keys:["lait","lait demi-écrémé","lait écrémé"],                  g:5,  p:3.4, l:1.6, na:35, portion:250, unit:"ml" },
+  { keys:["lait chocolaté","lait choco","chocolat chaud"],            g:17, p:3.5, l:3.5, na:38, portion:250, unit:"ml" },
+  { keys:["yaourt nature","yaourt","yogurt"],                         g:6,  p:4,   l:2, na:40,   portion:125, unit:"g" },
+  { keys:["yaourt grec"],                                             g:4,  p:9,   l:5, na:32,   portion:150, unit:"g" },
+  { keys:["skyr"],                                                    g:4,  p:11,  l:0.3, na:40, portion:150, unit:"g" },
+  { keys:["fromage blanc","faisselle"],                               g:4,  p:8,   l:0.5, na:36, portion:200, unit:"g" },
+  { keys:["cottage cheese","cottage"],                                g:3,  p:11,  l:4, na:34,   portion:150, unit:"g" },
   // ── FROMAGES (ing:true = ingrédient ignoré s'il est déjà dans un plat : pizza, quiche...) ──
-  { keys:["fromage","fromage râpé","fromage rapé","gruyère râpé","emmental râpé"], g:0.5, p:25, l:30, portion:30, unit:"g", ing:true },
-  { keys:["emmental","comté","comte","gruyère","beaufort","abondance","gouda","edam","mimolette","maasdam","leerdammer","cheddar","fromage à raclette"], g:0.5, p:27, l:30, portion:30, unit:"g", ing:true },
-  { keys:["cantal","salers","tomme","saint-nectaire","saint nectaire","reblochon","morbier","munster","maroilles","livarot","pont-l'évêque","port-salut","ossau-iraty","fromage de brebis","manchego"], g:0.5, p:23, l:28, portion:30, unit:"g", ing:true },
-  { keys:["brie","camembert","coulommiers","chaource","brillat-savarin","neufchâtel","fromage à pâte molle"], g:0.5, p:20, l:26, portion:40, unit:"g", ing:true },
-  { keys:["roquefort","bleu","bleu d'auvergne","fourme d'ambert","gorgonzola","stilton","fromage bleu"], g:0.5, p:19, l:31, portion:30, unit:"g", ing:true },
-  { keys:["chèvre","fromage de chèvre","bûche de chèvre","crottin","crottin de chavignol","sainte-maure","picodon","rocamadour","cabécou","chèvre frais","chèvre chaud"], g:1, p:20, l:26, portion:30, unit:"g", ing:true },
-  { keys:["mozzarella","mozza","burrata","bocconcini","mozzarella di bufala"], g:1, p:18, l:20, portion:60, unit:"g", ing:true },
-  { keys:["feta","halloumi","fromage grec"], g:1, p:17, l:23, portion:40, unit:"g", ing:true },
-  { keys:["ricotta","brousse"], g:3, p:11, l:10, portion:60, unit:"g", ing:true },
-  { keys:["mascarpone"], g:4, p:5, l:42, portion:30, unit:"g", ing:true },
-  { keys:["boursin","philadelphia","cream cheese","saint-môret","saint moret","kiri","vache qui rit","fromage à tartiner","fromage fondu","fromage frais à tartiner"], g:4, p:8, l:26, portion:20, unit:"g", ing:true },
-  { keys:["parmesan","parmigiano","grana padano","pecorino","parmesan râpé"], g:0, p:36, l:28, portion:20, unit:"g", ing:true },
+  { keys:["fromage","fromage râpé","fromage rapé","gruyère râpé","emmental râpé"], g:0.5, p:25, l:30, na:372, portion:30, unit:"g", ing:true },
+  { keys:["emmental","comté","comte","gruyère","beaufort","abondance","gouda","edam","mimolette","maasdam","leerdammer","cheddar","fromage à raclette"], g:0.5, p:27, l:30, na:245, portion:30, unit:"g", ing:true },
+  { keys:["cantal","salers","tomme","saint-nectaire","saint nectaire","reblochon","morbier","munster","maroilles","livarot","pont-l'évêque","port-salut","ossau-iraty","fromage de brebis","manchego"], g:0.5, p:23, l:28, na:694, portion:30, unit:"g", ing:true },
+  { keys:["brie","camembert","coulommiers","chaource","brillat-savarin","neufchâtel","fromage à pâte molle"], g:0.5, p:20, l:26, na:806, portion:40, unit:"g", ing:true },
+  { keys:["roquefort","bleu","bleu d'auvergne","fourme d'ambert","gorgonzola","stilton","fromage bleu"], g:0.5, p:19, l:31, na:1290, portion:30, unit:"g", ing:true },
+  { keys:["chèvre","fromage de chèvre","bûche de chèvre","crottin","crottin de chavignol","sainte-maure","picodon","rocamadour","cabécou","chèvre frais","chèvre chaud"], g:1, p:20, l:26, na:518, portion:30, unit:"g", ing:true },
+  { keys:["mozzarella","mozza","burrata","bocconcini","mozzarella di bufala"], g:1, p:18, l:20, na:240, portion:60, unit:"g", ing:true },
+  { keys:["feta","halloumi","fromage grec"], g:1, p:17, l:23, na:954, portion:40, unit:"g", ing:true },
+  { keys:["ricotta","brousse"], g:3, p:11, l:10, na:303, portion:60, unit:"g", ing:true },
+  { keys:["mascarpone"], g:4, p:5, l:42, na:32, portion:30, unit:"g", ing:true },
+  { keys:["boursin","philadelphia","cream cheese","saint-môret","saint moret","kiri","vache qui rit","fromage à tartiner","fromage fondu","fromage frais à tartiner"], g:4, p:8, l:26, na:488, portion:20, unit:"g", ing:true },
+  { keys:["parmesan","parmigiano","grana padano","pecorino","parmesan râpé"], g:0, p:36, l:28, na:628, portion:20, unit:"g", ing:true },
   { keys:["plateau de fromages","plateau de fromage","plateau fromage"], g:0.5, p:24, l:28, portion:100, unit:"g", name:"plateau de fromages" },
-  { keys:["crème fraîche","crème"],                                   g:3,  p:2,   l:25,  portion:30,  unit:"g" },
+  { keys:["crème fraîche","crème"],                                   g:3,  p:2,   l:25, na:29,  portion:30,  unit:"g" },
   // ── PROTEINES VEGETALES & SUPPLEMENTS ───────────────────────────────────
-  { keys:["tofu"],                                                    g:1,  p:8,   l:4,   portion:150, unit:"g" },
-  { keys:["tempeh"],                                                  g:7,  p:19,  l:11,  portion:100, unit:"g" },
-  { keys:["seitan"],                                                  g:4,  p:25,  l:1.5, portion:100, unit:"g" },
+  { keys:["tofu"],                                                    g:1,  p:8,   l:4, na:10,   portion:150, unit:"g" },
+  { keys:["tempeh"],                                                  g:7,  p:19,  l:11, na:39,  portion:100, unit:"g" },
+  { keys:["seitan"],                                                  g:4,  p:25,  l:1.5, na:451, portion:100, unit:"g" },
   { keys:["whey","shaker protéiné","protéine","protein"],             g:3,  p:24,  l:2,   portion:30,  unit:"g" },
   { keys:["caséine"],                                                 g:3,  p:24,  l:1,   portion:30,  unit:"g" },
   { keys:["bcaa"],                                                    g:0,  p:5,   l:0,   portion:10,  unit:"g" },
   // ── MATIERES GRASSES ─────────────────────────────────────────────────────
-  { keys:["huile olive","huile de coco","huile de tournesol","huile"], g:0, p:0, l:14, portion:10, unit:"g" },
-  { keys:["beurre"],                                                  g:0,  p:0.5, l:18,  portion:10,  unit:"g" },
-  { keys:["margarine"],                                               g:0,  p:0,   l:16,  portion:10,  unit:"g" },
-  { keys:["avocat"],                                                  g:2,  p:1.5, l:15,  portion:100, unit:"g", ing:true },
-  { keys:["amande","amandes"],                                        g:6,  p:6,   l:14,  portion:30,  unit:"g" },
-  { keys:["noix de cajou","cajou"],                                   g:9,  p:5,   l:12,  portion:30,  unit:"g" },
-  { keys:["noix de grenoble","noix"],                                 g:4,  p:4,   l:16,  portion:30,  unit:"g" },
-  { keys:["noisette","noisettes"],                                    g:5,  p:3,   l:15,  portion:30,  unit:"g" },
-  { keys:["beurre de cacahuète","cacahuète","arachide","peanut butter"], g:7, p:7, l:14, portion:30, unit:"g" },
+  { keys:["huile olive","huile de coco","huile de tournesol","huile"], g:0, p:0.2, l:100, na:0, portion:10, unit:"g" },
+  { keys:["beurre"],                                                  g:0.7,  p:0.6, l:83, na:14,  portion:10,  unit:"g" },
+  { keys:["margarine"],                                               g:0,  p:0.2,   l:100, na:0,  portion:10,  unit:"g" },
+  { keys:["avocat"],                                                  g:0,  p:1.6, l:21, na:6,  portion:100, unit:"g", ing:true },
+  { keys:["amande","amandes"],                                        g:8.8,  p:26,   l:52, na:19,  portion:30,  unit:"g" },
+  { keys:["noix de cajou","cajou"],                                   g:21,  p:20,   l:48, na:6,  portion:30,  unit:"g" },
+  { keys:["noix de grenoble","noix"],                                 g:6.9,  p:16,   l:67, na:0,  portion:30,  unit:"g" },
+  { keys:["noisette","noisettes"],                                    g:7.2,  p:17,   l:57, na:0,  portion:30,  unit:"g" },
+  { keys:["beurre de cacahuète","cacahuète","arachide","peanut butter"], g:17, p:25, l:51, na:426, portion:30, unit:"g" },
   { keys:["fruits secs","mélange de noix"],                           g:6,  p:5,   l:13,  portion:30,  unit:"g" },
-  { keys:["tahini","pâte de sésame"],                                 g:6,  p:5,   l:16,  portion:15,  unit:"g" },
+  { keys:["tahini","pâte de sésame"],                                 g:14,  p:20,   l:53, na:75,  portion:15,  unit:"g" },
   // ── FRUITS ────────────────────────────────────────────────────────────────
-  { keys:["banane"],                                                  g:22, p:1,   l:0.2, portion:1,   unit:"unité", name:"banane" },
-  { keys:["pomme"],                                                   g:14, p:0.3, l:0.2, portion:1,   unit:"unité", name:"pomme" },
-  { keys:["poire"],                                                   g:15, p:0.4, l:0.1, portion:1,   unit:"unité", name:"poire" },
-  { keys:["orange","clémentine","mandarine"],                         g:12, p:1,   l:0.2, portion:1,   unit:"unité", name:"orange" },
-  { keys:["kiwi"],                                                    g:11, p:1,   l:0.5, portion:1,   unit:"unité", name:"kiwi" },
-  { keys:["mangue"],                                                  g:15, p:0.8, l:0.4, portion:150, unit:"g" },
-  { keys:["ananas"],                                                  g:13, p:0.5, l:0.1, portion:150, unit:"g" },
-  { keys:["raisin"],                                                  g:17, p:0.6, l:0.2, portion:100, unit:"g" },
-  { keys:["fraise","fraises"],                                        g:8,  p:0.8, l:0.3, portion:150, unit:"g" },
-  { keys:["myrtille","myrtilles","fruits rouges"],                    g:14, p:0.7, l:0.3, portion:100, unit:"g" },
-  { keys:["cerise"],                                                  g:17, p:1,   l:0.3, portion:100, unit:"g" },
-  { keys:["melon","pastèque"],                                        g:9,  p:0.7, l:0.2, portion:200, unit:"g" },
-  { keys:["pruneau","datte","figue sèche","abricot sec"],             g:64, p:2.5, l:0.4, portion:30,  unit:"g" },
+  { keys:["banane"],                                                  g:22, p:1,   l:0.2, na:0, portion:1,   unit:"unité", name:"banane" },
+  { keys:["pomme"],                                                   g:14, p:0.3, l:0.2, na:0, portion:1,   unit:"unité", name:"pomme" },
+  { keys:["poire"],                                                   g:15, p:0.4, l:0.1, na:0, portion:1,   unit:"unité", name:"poire" },
+  { keys:["orange","clémentine","mandarine"],                         g:12, p:1,   l:0.2, na:0, portion:1,   unit:"unité", name:"orange" },
+  { keys:["kiwi"],                                                    g:11, p:1,   l:0.5, na:0, portion:1,   unit:"unité", name:"kiwi" },
+  { keys:["mangue"],                                                  g:15, p:0.8, l:0.4, na:0, portion:150, unit:"g" },
+  { keys:["ananas"],                                                  g:13, p:0.5, l:0.1, na:0, portion:150, unit:"g" },
+  { keys:["raisin"],                                                  g:17, p:0.6, l:0.2, na:0, portion:100, unit:"g" },
+  { keys:["fraise","fraises"],                                        g:8,  p:0.8, l:0.3, na:0, portion:150, unit:"g" },
+  { keys:["myrtille","myrtilles","fruits rouges"],                    g:14, p:0.7, l:0.3, na:1, portion:100, unit:"g" },
+  { keys:["cerise"],                                                  g:17, p:1,   l:0.3, na:0, portion:100, unit:"g" },
+  { keys:["melon","pastèque"],                                        g:9,  p:0.7, l:0.2, na:24, portion:200, unit:"g" },
+  { keys:["pruneau","datte","figue sèche","abricot sec"],             g:64, p:2.5, l:0.4, na:0, portion:30,  unit:"g" },
   // ── LEGUMES ───────────────────────────────────────────────────────────────
-  { keys:["brocoli","brocolis"],                                      g:7,  p:3,   l:0.4, portion:200, unit:"g", ing:true },
-  { keys:["épinard","épinards"],                                      g:4,  p:3,   l:0.4, portion:150, unit:"g", ing:true },
-  { keys:["courgette","courgettes"],                                  g:3.5,p:1.2, l:0.3, portion:150, unit:"g", ing:true },
-  { keys:["aubergine"],                                               g:6,  p:1,   l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["poivron","poivrons"],                                      g:6,  p:1,   l:0.3, portion:150, unit:"g", ing:true },
-  { keys:["tomate","tomates"],                                        g:4,  p:0.9, l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["carotte","carottes"],                                      g:10, p:1,   l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["concombre"],                                               g:3,  p:0.6, l:0.1, portion:150, unit:"g", ing:true },
-  { keys:["salade","laitue","roquette","mâche"],                      g:2,  p:1.4, l:0.2, portion:50,  unit:"g" },
-  { keys:["champignon","champignons"],                                g:3,  p:2.5, l:0.3, portion:100, unit:"g", ing:true },
-  { keys:["céleri"],                                                  g:3,  p:0.7, l:0.2, portion:100, unit:"g", ing:true },
-  { keys:["poireau","poireaux"],                                      g:5,  p:1.5, l:0.3, portion:150, unit:"g", ing:true },
-  { keys:["oignon","oignons","échalote"],                             g:9,  p:1.2, l:0.1, portion:80,  unit:"g", ing:true },
+  { keys:["brocoli","brocolis"],                                      g:7,  p:3,   l:0.4, na:14, portion:200, unit:"g", ing:true },
+  { keys:["épinard","épinards"],                                      g:4,  p:3,   l:0.4, na:80, portion:150, unit:"g", ing:true },
+  { keys:["courgette","courgettes"],                                  g:3.5,p:1.2, l:0.3, na:8, portion:150, unit:"g", ing:true },
+  { keys:["aubergine"],                                               g:6,  p:1,   l:0.2, na:1, portion:150, unit:"g", ing:true },
+  { keys:["poivron","poivrons"],                                      g:6,  p:1,   l:0.3, na:0, portion:150, unit:"g", ing:true },
+  { keys:["tomate","tomates"],                                        g:4,  p:0.9, l:0.2, na:0, portion:150, unit:"g", ing:true },
+  { keys:["carotte","carottes"],                                      g:10, p:1,   l:0.2, na:45, portion:150, unit:"g", ing:true },
+  { keys:["concombre"],                                               g:3,  p:0.6, l:0.1, na:4.8, portion:150, unit:"g", ing:true },
+  { keys:["salade","laitue","roquette","mâche"],                      g:2,  p:1.4, l:0.2, na:8.5, portion:50,  unit:"g" },
+  { keys:["champignon","champignons"],                                g:3,  p:2.5, l:0.3, na:4.8, portion:100, unit:"g", ing:true },
+  { keys:["céleri"],                                                  g:3,  p:0.7, l:0.2, na:79, portion:100, unit:"g", ing:true },
+  { keys:["poireau","poireaux"],                                      g:5,  p:1.5, l:0.3, na:20, portion:150, unit:"g", ing:true },
+  { keys:["oignon","oignons","échalote"],                             g:9,  p:1.2, l:0.1, na:0, portion:80,  unit:"g", ing:true },
   { keys:["ail"],                                                     g:33, p:6,   l:0.5, portion:5,   unit:"g" },
-  { keys:["petits pois","petit pois"],                                             g:14, p:5,   l:0.4, portion:100, unit:"g" },
-  { keys:["haricot vert","haricots verts"],                           g:7,  p:2,   l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["chou-fleur","chou rouge","chou vert","chou"],              g:5,  p:2,   l:0.3, portion:150, unit:"g", ing:true },
+  { keys:["petits pois","petit pois"],                                             g:14, p:5,   l:0.4, na:5, portion:100, unit:"g" },
+  { keys:["haricot vert","haricots verts"],                           g:7,  p:2,   l:0.2, na:6, portion:150, unit:"g", ing:true },
+  { keys:["chou-fleur","chou rouge","chou vert","chou"],              g:5,  p:2,   l:0.3, na:2.5, portion:150, unit:"g", ing:true },
   // ── CONDIMENTS & SAUCES ──────────────────────────────────────────────────
-  { keys:["miel"],                                                    g:82, p:0.3, l:0,   portion:20,  unit:"g" },
-  { keys:["confiture","marmelade"],                                   g:65, p:0.5, l:0,   portion:20,  unit:"g" },
-  { keys:["sauce tomate","coulis de tomate"],                         g:9,  p:1.5, l:0.5, portion:100, unit:"ml" },
-  { keys:["ketchup"],                                                 g:27, p:1.5, l:0.1, portion:30,  unit:"g" },
-  { keys:["mayonnaise"],                                              g:3,  p:1.5, l:28,  portion:20,  unit:"g" },
-  { keys:["vinaigrette"],                                             g:3,  p:0.2, l:18,  portion:20,  unit:"ml" },
-  { keys:["sauce soja"],                                              g:6,  p:8,   l:0,   portion:15,  unit:"ml" },
+  { keys:["miel"],                                                    g:82, p:0.3, l:0, na:4.1,   portion:20,  unit:"g" },
+  { keys:["confiture","marmelade"],                                   g:65, p:0.5, l:0, na:2.1,   portion:20,  unit:"g" },
+  { keys:["sauce tomate","coulis de tomate"],                         g:9,  p:1.5, l:0.5, na:389, portion:100, unit:"ml" },
+  { keys:["ketchup"],                                                 g:27, p:1.5, l:0.1, na:900, portion:30,  unit:"g" },
+  { keys:["mayonnaise"],                                              g:3.4,  p:1.3, l:74, na:552,  portion:20,  unit:"g" },
+  { keys:["vinaigrette"],                                             g:2.9,  p:0.6, l:51, na:1010,  portion:20,  unit:"ml" },
+  { keys:["sauce soja"],                                              g:6,  p:8,   l:0, na:5250,   portion:15,  unit:"ml" },
   // ── BOISSONS ─────────────────────────────────────────────────────────────
-  { keys:["jus orange","jus de fruit","jus"],                         g:10, p:0.7, l:0.2, portion:200, unit:"ml" },
-  { keys:["smoothie"],                                                g:15, p:2,   l:1,   portion:300, unit:"ml" },
-  { keys:["café","expresso"],                                         g:0,  p:0.1, l:0,   portion:30,  unit:"ml" },
-  { keys:["thé","infusion"],                                          g:0,  p:0,   l:0,   portion:250, unit:"ml" },
+  { keys:["jus orange","jus de fruit","jus"],                         g:10, p:0.7, l:0.2, na:4.8, portion:200, unit:"ml" },
+  { keys:["smoothie"],                                                g:15, p:2,   l:1, na:3.8,   portion:300, unit:"ml" },
+  { keys:["café","expresso"],                                         g:0,  p:0.1, l:0, na:4,   portion:30,  unit:"ml" },
+  { keys:["thé","infusion"],                                          g:0,  p:0,   l:0, na:1.6,   portion:250, unit:"ml" },
   { keys:["boisson isotonique","boisson sportive","iso"],             g:6,  p:0,   l:0,   portion:500, unit:"ml" },
-  { keys:["eau de coco"],                                             g:9,  p:0.7, l:0.2, portion:250, unit:"ml" },
-  { keys:["soda","coca","limonade"],                                  g:11, p:0,   l:0,   portion:330, unit:"ml" },
+  { keys:["eau de coco"],                                             g:9,  p:0.7, l:0.2, na:20, portion:250, unit:"ml" },
+  { keys:["soda","coca","limonade"],                                  g:11, p:0,   l:0, na:5.7,   portion:330, unit:"ml" },
   // ── SUCRE, DESSERTS & SNACKS ──────────────────────────────────────────────
-  { keys:["chocolat noir"],                                           g:50, p:6,   l:30,  portion:30,  unit:"g" },
-  { keys:["chocolat au lait","chocolat blanc","chocolat"],            g:58, p:5,   l:32,  portion:30,  unit:"g" },
-  { keys:["yaourt sucré","yaourt fruité"],                            g:15, p:3.5, l:2,   portion:125, unit:"g" },
-  { keys:["glace","sorbet"],                                          g:28, p:3,   l:7,   portion:100, unit:"g" },
-  { keys:["gâteau","cake","muffin"],                                  g:50, p:5,   l:15,  portion:80,  unit:"g" },
-  { keys:["biscuit","cookies","sablé"],                               g:65, p:6,   l:20,  portion:30,  unit:"g" },
-  { keys:["riz au lait"],                                             g:20, p:3.5, l:2.5, portion:200, unit:"g" },
+  { keys:["chocolat noir"],                                           g:50, p:6,   l:30, na:10,  portion:30,  unit:"g" },
+  { keys:["chocolat au lait","chocolat blanc","chocolat"],            g:58, p:5,   l:32, na:78,  portion:30,  unit:"g" },
+  { keys:["yaourt sucré","yaourt fruité"],                            g:15, p:3.5, l:2, na:33,   portion:125, unit:"g" },
+  { keys:["glace","sorbet"],                                          g:28, p:3,   l:7, na:43,   portion:100, unit:"g" },
+  { keys:["gâteau","cake","muffin"],                                  g:50, p:5,   l:15, na:124,  portion:80,  unit:"g" },
+  { keys:["biscuit","cookies","sablé"],                               g:65, p:6,   l:20, na:382,  portion:30,  unit:"g" },
+  { keys:["riz au lait"],                                             g:20, p:3.5, l:2.5, na:44, portion:200, unit:"g" },
   // ── NUTRITION SPORTIVE ────────────────────────────────────────────────────
   { keys:["gel énergétique","gel"],                                   g:22, p:0,   l:0,   portion:1,   unit:"gel" },
   { keys:["barre énergétique","barre de céréale","barre"],            g:35, p:5,   l:6,   portion:1,   unit:"barre" },
   { keys:["maurten","sis go","powerbar","clif bar"],                  g:28, p:1,   l:0.5, portion:1,   unit:"gel" },
-  { keys:["pâte de fruit"],                                           g:75, p:0.5, l:0,   portion:25,  unit:"g" },
+  { keys:["pâte de fruit"],                                           g:75, p:0.5, l:0, na:31,   portion:25,  unit:"g" },
   { keys:["flasque maison","flasque"],                                g:30, p:1,   l:0,   portion:1,   unit:"flasque" },
   { keys:["boisson de récupération"],                                 g:30, p:15,  l:2,   portion:1,   unit:"portion" },
-  { keys:["compote","gourde de compote"],                             g:12, p:0.3, l:0.1, portion:90,  unit:"g" },
+  { keys:["compote","gourde de compote"],                             g:12, p:0.3, l:0.1, na:0, portion:90,  unit:"g" },
   // ── PLATS COMPOSES ───────────────────────────────────────────────────────
-  { keys:["pizza","pizza 4 fromages","pizza quatre fromages","pizza aux 4 fromages"],                                                   g:30, p:11,  l:10,  portion:300, unit:"g" },
-  { keys:["burger","hamburger"],                                      g:35, p:20,  l:18,  portion:1,   unit:"unité" },
-  { keys:["sandwich","wrap"],                                         g:35, p:15,  l:8,   portion:1,   unit:"unité", name:"sandwich" },
-  { keys:["kebab"],                                                   g:40, p:25,  l:18,  portion:1,   unit:"portion" },
-  { keys:["soupe","velouté","bouillon","potage"],                              g:8,  p:3,   l:2,   portion:300, unit:"ml" },
-  { keys:["risotto"],                                                 g:28, p:5,   l:5,   portion:250, unit:"g" },
-  { keys:["curry","colombo","poulet curry","poulet au curry","curry de poulet"],                                         g:12, p:18,  l:8,   portion:300, unit:"g" },
-  { keys:["lasagne","gratin","lasagne bolognaise","lasagnes bolognaise"],                                        g:20, p:14,  l:12,  portion:300, unit:"g" },
-  { keys:["quiche"],                                                  g:22, p:12,  l:18,  portion:150, unit:"g" },
-  { keys:["salade composée","salade niçoise"],                        g:15, p:15,  l:10,  portion:300, unit:"g" },
-  { keys:["bolognaise","sauce bolognaise"],                           g:8,  p:12,  l:8,   portion:150, unit:"g" },
+  { keys:["pizza","pizza 4 fromages","pizza quatre fromages","pizza aux 4 fromages"],                                                   g:30, p:11,  l:10, na:494,  portion:300, unit:"g" },
+  { keys:["burger","hamburger"],                                      g:35, p:20,  l:18, na:699,  portion:1,   unit:"unité" },
+  { keys:["sandwich","wrap"],                                         g:35, p:15,  l:8, na:664,   portion:1,   unit:"unité", name:"sandwich" },
+  { keys:["kebab"],                                                   g:40, p:25,  l:18, na:950,  portion:1,   unit:"portion" },
+  { keys:["soupe","velouté","bouillon","potage"],                              g:8,  p:3,   l:2, na:291,   portion:300, unit:"ml" },
+  { keys:["risotto"],                                                 g:28, p:5,   l:5, na:328,   portion:250, unit:"g" },
+  { keys:["curry","colombo","poulet curry","poulet au curry","curry de poulet"],                                         g:12, p:18,  l:8, na:427,   portion:300, unit:"g" },
+  { keys:["lasagne","gratin","lasagne bolognaise","lasagnes bolognaise"],                                        g:20, p:14,  l:12, na:385,  portion:300, unit:"g" },
+  { keys:["quiche"],                                                  g:22, p:12,  l:18, na:500,  portion:150, unit:"g" },
+  { keys:["salade composée","salade niçoise"],                        g:15, p:15,  l:10, na:381,  portion:300, unit:"g" },
+  { keys:["bolognaise","sauce bolognaise"],                           g:8,  p:12,  l:8, na:469,   portion:150, unit:"g" },
   { keys:["wok","sauté de légumes"],                                  g:12, p:10,  l:5,   portion:300, unit:"g" },
   // ── VIANDES — variétés supplémentaires + cru/cuit ─────────────────────────
-  { keys:["poulet cru","blanc de poulet cru"],                        g:0,  p:22,  l:2,   portion:120, unit:"g" },
-  { keys:["boeuf cru","tartare","carpaccio de boeuf","viande hachée crue"], g:0, p:21, l:11, portion:120, unit:"g" },
-  { keys:["canard","magret de canard"],                               g:0,  p:19,  l:12,  portion:150, unit:"g" },
-  { keys:["confit de canard"],                                        g:0,  p:24,  l:22,  portion:120, unit:"g" },
-  { keys:["lapin"],                                                   g:0,  p:21,  l:5,   portion:120, unit:"g" },
-  { keys:["gibier","chevreuil","sanglier"],                           g:0,  p:23,  l:4,   portion:120, unit:"g" },
+  { keys:["poulet cru","blanc de poulet cru"],                        g:0,  p:22,  l:2, na:43,   portion:120, unit:"g" },
+  { keys:["boeuf cru","tartare","carpaccio de boeuf","viande hachée crue"], g:0, p:21, l:11, na:66, portion:120, unit:"g" },
+  { keys:["canard","magret de canard"],                               g:0,  p:19,  l:12, na:154,  portion:150, unit:"g" },
+  { keys:["confit de canard"],                                        g:0,  p:24,  l:22, na:568,  portion:120, unit:"g" },
+  { keys:["lapin"],                                                   g:0,  p:21,  l:5, na:63,   portion:120, unit:"g" },
+  { keys:["gibier","chevreuil","sanglier"],                           g:0,  p:23,  l:4, na:21,   portion:120, unit:"g" },
   { keys:["entrecôte","côte de boeuf","côte de bœuf"],                g:0,  p:24,  l:18,  portion:200, unit:"g" },
   { keys:["filet mignon"],                                            g:0,  p:27,  l:5,   portion:150, unit:"g" },
   { keys:["rôti de boeuf","rosbif","roti de boeuf"],                  g:0,  p:28,  l:8,   portion:120, unit:"g" },
-  { keys:["foie gras"],                                               g:2,  p:8,   l:44,  portion:30,  unit:"g" },
-  { keys:["abats","foie de volaille","foie de veau"],                 g:3,  p:20,  l:5,   portion:100, unit:"g" },
+  { keys:["foie gras"],                                               g:2,  p:8,   l:44, na:514,  portion:30,  unit:"g" },
+  { keys:["abats","foie de volaille","foie de veau"],                 g:3,  p:20,  l:5, na:396,   portion:100, unit:"g" },
   // ── PÂTES & PLATS — variétés supplémentaires ──────────────────────────────
-  { keys:["pâtes aux légumes","pâtes primavera"],                     g:20, p:4,   l:3,   portion:250, unit:"g" },
+  { keys:["pâtes aux légumes","pâtes primavera"],                     g:20, p:4,   l:3, na:281,   portion:250, unit:"g" },
   { keys:["nouilles chinoises","nouilles sautées","chow mein"],       g:25, p:5,   l:4,   portion:200, unit:"g" },
   { keys:["udon"],                                                    g:21, p:4,   l:0.5, portion:200, unit:"g" },
   { keys:["soba"],                                                    g:24, p:6,   l:1,   portion:180, unit:"g" },
-  { keys:["vermicelles de riz","vermicelle de riz"],                  g:25, p:2,   l:0.2, portion:150, unit:"g" },
-  { keys:["gnocchis","gnocchi"],                                      g:20, p:3,   l:1,   portion:250, unit:"g" },
-  { keys:["ravioles","raviolis"],                                     g:22, p:8,   l:5,   portion:250, unit:"g" },
+  { keys:["vermicelles de riz","vermicelle de riz"],                  g:25, p:2,   l:0.2, na:9.5, portion:150, unit:"g" },
+  { keys:["gnocchis","gnocchi"],                                      g:20, p:3,   l:1, na:402,   portion:250, unit:"g" },
+  { keys:["ravioles","raviolis"],                                     g:22, p:8,   l:5, na:281,   portion:250, unit:"g" },
   // ── PÂTISSERIES — gamme élargie ───────────────────────────────────────────
-  { keys:["pain au chocolat","pain aux raisins"],                     g:40, p:7,   l:20,  portion:65,  unit:"g" },
-  { keys:["chausson aux pommes"],                                     g:35, p:4,   l:14,  portion:100, unit:"g" },
-  { keys:["éclair","eclair au chocolat"],                             g:35, p:5,   l:18,  portion:90,  unit:"g" },
-  { keys:["tarte aux pommes","tarte aux fruits"],                     g:30, p:3,   l:10,  portion:120, unit:"g" },
-  { keys:["tarte au citron"],                                         g:38, p:4,   l:16,  portion:110, unit:"g" },
-  { keys:["mille-feuille","millefeuille"],                            g:32, p:5,   l:22,  portion:100, unit:"g" },
+  { keys:["pain au chocolat","pain aux raisins"],                     g:40, p:7,   l:20, na:392,  portion:65,  unit:"g" },
+  { keys:["chausson aux pommes"],                                     g:35, p:4,   l:14, na:340,  portion:100, unit:"g" },
+  { keys:["éclair","eclair au chocolat"],                             g:35, p:5,   l:18, na:92,  portion:90,  unit:"g" },
+  { keys:["tarte aux pommes","tarte aux fruits"],                     g:30, p:3,   l:10, na:122,  portion:120, unit:"g" },
+  { keys:["tarte au citron"],                                         g:38, p:4,   l:16, na:52,  portion:110, unit:"g" },
+  { keys:["mille-feuille","millefeuille"],                            g:32, p:5,   l:22, na:168,  portion:100, unit:"g" },
   { keys:["religieuse"],                                              g:30, p:5,   l:20,  portion:90,  unit:"g" },
   { keys:["paris-brest"],                                             g:28, p:6,   l:26,  portion:110, unit:"g" },
-  { keys:["macaron"],                                                 g:50, p:5,   l:22,  portion:25,  unit:"g" },
-  { keys:["madeleine"],                                               g:50, p:6,   l:22,  portion:40,  unit:"g" },
+  { keys:["macaron"],                                                 g:50, p:5,   l:22, na:66,  portion:25,  unit:"g" },
+  { keys:["madeleine"],                                               g:50, p:6,   l:22, na:355,  portion:40,  unit:"g" },
   { keys:["financier"],                                               g:45, p:6,   l:24,  portion:35,  unit:"g" },
-  { keys:["far breton"],                                              g:28, p:5,   l:6,   portion:120, unit:"g" },
-  { keys:["clafoutis"],                                               g:25, p:5,   l:7,   portion:150, unit:"g" },
-  { keys:["gaufre"],                                                  g:35, p:6,   l:13,  portion:80,  unit:"g" },
-  { keys:["beignet"],                                                 g:40, p:5,   l:18,  portion:60,  unit:"g" },
-  { keys:["chouquette","chouquettes"],                                g:45, p:7,   l:20,  portion:40,  unit:"g" },
-  { keys:["kouign-amann","kouign amann"],                             g:40, p:5,   l:25,  portion:80,  unit:"g" },
+  { keys:["far breton"],                                              g:28, p:5,   l:6, na:93,   portion:120, unit:"g" },
+  { keys:["clafoutis"],                                               g:25, p:5,   l:7, na:77,   portion:150, unit:"g" },
+  { keys:["gaufre"],                                                  g:35, p:6,   l:13, na:394,  portion:80,  unit:"g" },
+  { keys:["beignet"],                                                 g:40, p:5,   l:18, na:283,  portion:60,  unit:"g" },
+  { keys:["chouquette","chouquettes"],                                g:45, p:7,   l:20, na:422,  portion:40,  unit:"g" },
+  { keys:["kouign-amann","kouign amann"],                             g:40, p:5,   l:25, na:340,  portion:80,  unit:"g" },
   // ── SAUCES & CONDIMENTS — gamme élargie ───────────────────────────────────
-  { keys:["moutarde"],                                                g:3,  p:4,   l:5,   portion:15,  unit:"g" },
+  { keys:["moutarde"],                                                g:3,  p:4,   l:5, na:2300,   portion:15,  unit:"g" },
   { keys:["pesto"],                                                   g:3,  p:3,   l:28,  portion:20,  unit:"g" },
-  { keys:["sauce salade","sauce pour salade"],                        g:4,  p:0.5, l:20,  portion:20,  unit:"ml" },
-  { keys:["sauce barbecue","sauce bbq"],                              g:18, p:0.5, l:0.3, portion:20,  unit:"g" },
-  { keys:["sauce curry"],                                             g:5,  p:2,   l:10,  portion:50,  unit:"g" },
-  { keys:["béchamel","sauce béchamel","sauce blanche"],               g:5,  p:2,   l:7,   portion:50,  unit:"g" },
-  { keys:["sauce au poivre"],                                         g:3,  p:1.5, l:12,  portion:50,  unit:"g" },
-  { keys:["sauce tartare"],                                           g:2,  p:0.5, l:30,  portion:20,  unit:"g" },
-  { keys:["sauce cocktail","sauce américaine","sauce andalouse"],     g:6,  p:0.5, l:25,  portion:20,  unit:"g" },
-  { keys:["tapenade"],                                                g:3,  p:1,   l:22,  portion:20,  unit:"g" },
-  { keys:["sauce aigre-douce","sauce aigre douce"],                   g:20, p:0.3, l:0.1, portion:30,  unit:"g" },
+  { keys:["sauce salade","sauce pour salade"],                        g:4,  p:0.5, l:20, na:1010,  portion:20,  unit:"ml" },
+  { keys:["sauce barbecue","sauce bbq"],                              g:18, p:0.5, l:0.3, na:706, portion:20,  unit:"g" },
+  { keys:["sauce curry"],                                             g:5,  p:2,   l:10, na:447,  portion:50,  unit:"g" },
+  { keys:["béchamel","sauce béchamel","sauce blanche"],               g:5,  p:2,   l:7, na:274,   portion:50,  unit:"g" },
+  { keys:["sauce au poivre"],                                         g:3,  p:1.5, l:12, na:630,  portion:50,  unit:"g" },
+  { keys:["sauce tartare"],                                           g:2,  p:0.5, l:30, na:799,  portion:20,  unit:"g" },
+  { keys:["sauce cocktail","sauce américaine","sauce andalouse"],     g:6,  p:0.5, l:25, na:1180,  portion:20,  unit:"g" },
+  { keys:["tapenade"],                                                g:3,  p:1,   l:22, na:1280,  portion:20,  unit:"g" },
+  { keys:["sauce aigre-douce","sauce aigre douce"],                   g:20, p:0.3, l:0.1, na:406, portion:30,  unit:"g" },
   // ── GÂTEAUX APÉRO & SNACKS SALÉS ───────────────────────────────────────────
-  { keys:["chips"],                                                   g:50, p:6,   l:35,  portion:40,  unit:"g" },
-  { keys:["cacahuètes","cacahuètes salées","cacahuètes grillées"],    g:16, p:25,  l:49,  portion:30,  unit:"g" },
-  { keys:["saucisson","saucisson sec"],                               g:1,  p:24,  l:38,  portion:30,  unit:"g", ing:true },
-  { keys:["olives"],                                                  g:3,  p:1,   l:15,  portion:30,  unit:"g" },
-  { keys:["bretzels","bretzel"],                                      g:75, p:10,  l:4,   portion:30,  unit:"g" },
-  { keys:["gressins"],                                                g:70, p:10,  l:10,  portion:25,  unit:"g" },
-  { keys:["biscuits apéritifs","crackers","tuc"],                     g:65, p:8,   l:20,  portion:30,  unit:"g" },
-  { keys:["pistaches"],                                               g:18, p:21,  l:45,  portion:30,  unit:"g" },
-  { keys:["noix de cajou grillées salées","cajou salé"],              g:27, p:18,  l:46,  portion:30,  unit:"g" },
-  { keys:["rillettes"],                                               g:0,  p:14,  l:30,  portion:30,  unit:"g" },
-  { keys:["fromage apéritif","mini babybel","portion de fromage"],    g:1,  p:20,  l:27,  portion:20,  unit:"g" },
+  { keys:["chips"],                                                   g:50, p:6,   l:35, na:652,  portion:40,  unit:"g" },
+  { keys:["cacahuètes","cacahuètes salées","cacahuètes grillées"],    g:16, p:25,  l:49, na:700,  portion:30,  unit:"g" },
+  { keys:["saucisson","saucisson sec"],                               g:1,  p:24,  l:38, na:1780,  portion:30,  unit:"g", ing:true },
+  { keys:["olives"],                                                  g:3,  p:1,   l:15, na:1130,  portion:30,  unit:"g" },
+  { keys:["bretzels","bretzel"],                                      g:75, p:10,  l:4, na:1340,   portion:30,  unit:"g" },
+  { keys:["gressins"],                                                g:70, p:10,  l:10, na:773,  portion:25,  unit:"g" },
+  { keys:["biscuits apéritifs","crackers","tuc"],                     g:65, p:8,   l:20, na:1030,  portion:30,  unit:"g" },
+  { keys:["pistaches"],                                               g:18, p:21,  l:45, na:664,  portion:30,  unit:"g" },
+  { keys:["noix de cajou grillées salées","cajou salé"],              g:27, p:18,  l:46, na:455,  portion:30,  unit:"g" },
+  { keys:["rillettes"],                                               g:0,  p:14,  l:30, na:493,  portion:30,  unit:"g" },
+  { keys:["fromage apéritif","mini babybel","portion de fromage"],    g:1,  p:20,  l:27, na:873,  portion:20,  unit:"g" },
   // ── PLATS CUISINÉS — gamme élargie (fast-food, plats traditionnels, cuisine du monde) ──
-  { keys:["cheeseburger"], g:36, p:26, l:24, portion:1, unit:"unité" },
-  { keys:["hot dog","hotdog","hot-dog"], g:30, p:11, l:15, portion:1, unit:"unité", name:"hot dog" },
-  { keys:["croque-monsieur","croque monsieur"], g:28, p:19, l:20, portion:1, unit:"unité", name:"croque-monsieur" },
-  { keys:["croque-madame","croque madame"], g:28, p:24, l:27, portion:1, unit:"unité", name:"croque-madame" },
-  { keys:["panini"], g:38, p:17, l:15, portion:1, unit:"unité" },
-  { keys:["french tacos","tacos français"], g:75, p:40, l:40, portion:1, unit:"unité", name:"french tacos" },
-  { keys:["taco"], g:16, p:9, l:9, portion:2, unit:"unité", name:"tacos" },
-  { keys:["burrito"], g:55, p:25, l:18, portion:1, unit:"unité" },
-  { keys:["fajita"], g:25, p:15, l:8, portion:2, unit:"unité", name:"fajitas" },
+  { keys:["cheeseburger"], g:36, p:26, l:24, na:812, portion:1, unit:"unité" },
+  { keys:["hot dog","hotdog","hot-dog"], g:30, p:11, l:15, na:742, portion:1, unit:"unité", name:"hot dog" },
+  { keys:["croque-monsieur","croque monsieur"], g:28, p:19, l:20, na:831, portion:1, unit:"unité", name:"croque-monsieur" },
+  { keys:["croque-madame","croque madame"], g:28, p:24, l:27, na:884, portion:1, unit:"unité", name:"croque-madame" },
+  { keys:["panini"], g:38, p:17, l:15, na:714, portion:1, unit:"unité" },
+  { keys:["french tacos","tacos français"], g:75, p:40, l:40, na:1327, portion:1, unit:"unité", name:"french tacos" },
+  { keys:["taco"], g:16, p:9, l:9, na:258, portion:2, unit:"unité", name:"tacos" },
+  { keys:["burrito"], g:55, p:25, l:18, na:961, portion:1, unit:"unité" },
+  { keys:["fajita"], g:25, p:15, l:8, na:512, portion:2, unit:"unité", name:"fajitas" },
   { keys:["nachos"], g:52, p:8, l:20, portion:100, unit:"g" },
-  { keys:["sandwich jambon beurre","jambon beurre"], g:45, p:14, l:16, portion:1, unit:"unité", name:"sandwich jambon-beurre" },
-  { keys:["sandwich club","club sandwich"], g:35, p:22, l:18, portion:1, unit:"unité", name:"sandwich club" },
-  { keys:["sandwich thon"], g:38, p:17, l:14, portion:1, unit:"unité", name:"sandwich thon" },
-  { keys:["nugget"], g:2.5, p:2.5, l:3.5, portion:6, unit:"unité", name:"nuggets" },
-  { keys:["cordon bleu"], g:12, p:20, l:18, portion:1, unit:"unité" },
-  { keys:["nem"], g:14, p:5, l:8, portion:3, unit:"unité", name:"nems" },
-  { keys:["rouleau de printemps","rouleaux de printemps"], g:14, p:4, l:1, portion:2, unit:"unité", name:"rouleau de printemps" },
-  { keys:["sushi"], g:7, p:3, l:1, portion:6, unit:"unité", name:"sushis" },
-  { keys:["maki"], g:6, p:2, l:1, portion:6, unit:"unité", name:"makis" },
-  { keys:["california roll"], g:7, p:2, l:3, portion:6, unit:"unité", name:"california rolls" },
+  { keys:["sandwich jambon beurre","jambon beurre"], g:45, p:14, l:16, na:889, portion:1, unit:"unité", name:"sandwich jambon-beurre" },
+  { keys:["sandwich club","club sandwich"], g:35, p:22, l:18, na:859, portion:1, unit:"unité", name:"sandwich club" },
+  { keys:["sandwich thon"], g:38, p:17, l:14, na:669, portion:1, unit:"unité", name:"sandwich thon" },
+  { keys:["nugget"], g:2.5, p:2.5, l:3.5, na:99, portion:6, unit:"unité", name:"nuggets" },
+  { keys:["cordon bleu"], g:12, p:20, l:18, na:833, portion:1, unit:"unité" },
+  { keys:["nem"], g:14, p:5, l:8, na:322, portion:3, unit:"unité", name:"nems" },
+  { keys:["rouleau de printemps","rouleaux de printemps"], g:14, p:4, l:1, na:94, portion:2, unit:"unité", name:"rouleau de printemps" },
+  { keys:["sushi"], g:7, p:3, l:1, na:64, portion:6, unit:"unité", name:"sushis" },
+  { keys:["maki"], g:6, p:2, l:1, na:52, portion:6, unit:"unité", name:"makis" },
+  { keys:["california roll"], g:7, p:2, l:3, na:70, portion:6, unit:"unité", name:"california rolls" },
   { keys:["poke bowl","poke"], g:17, p:8, l:4, portion:400, unit:"g", name:"poke bowl" },
   { keys:["bo bun","bobun"], g:14, p:7, l:4, portion:400, unit:"g", name:"bo bun" },
   { keys:["pad thai"], g:22, p:7, l:6, portion:350, unit:"g" },
-  { keys:["riz cantonais"], g:24, p:6, l:5, portion:300, unit:"g" },
+  { keys:["riz cantonais"], g:24, p:6, l:5, na:361, portion:300, unit:"g" },
   { keys:["ramen"], g:11, p:6, l:3, portion:500, unit:"g" },
   { keys:["pho"], g:11, p:6, l:1.5, portion:500, unit:"g", name:"pho" },
-  { keys:["samoussa","samosa"], g:12, p:4, l:9, portion:2, unit:"unité", name:"samoussas" },
+  { keys:["samoussa","samosa"], g:12, p:4, l:9, na:314, portion:2, unit:"unité", name:"samoussas" },
   { keys:["tikka masala","poulet tikka masala","butter chicken"], g:6, p:11, l:8, portion:350, unit:"g", name:"poulet tikka masala" },
   { keys:["dahl","dal"], g:14, p:6, l:4, portion:300, unit:"g", name:"dahl" },
-  { keys:["ratatouille"], g:6, p:1.5, l:4, portion:250, unit:"g" },
-  { keys:["chili con carne","chilli con carne","chili"], g:10, p:9, l:5, portion:300, unit:"g", name:"chili con carne" },
+  { keys:["ratatouille"], g:6, p:1.5, l:4, na:369, portion:250, unit:"g" },
+  { keys:["chili con carne","chilli con carne","chili"], g:10, p:9, l:5, na:371, portion:300, unit:"g", name:"chili con carne" },
   { keys:["chili sin carne","chili végétarien"], g:12, p:6, l:3, portion:300, unit:"g", name:"chili sin carne" },
-  { keys:["couscous royal"], g:16, p:9, l:6, portion:450, unit:"g" },
-  { keys:["couscous poulet","couscous au poulet"], g:15, p:8, l:3.5, portion:400, unit:"g", name:"couscous au poulet" },
-  { keys:["couscous merguez","couscous aux merguez"], g:15, p:8, l:6, portion:400, unit:"g", name:"couscous merguez" },
-  { keys:["couscous agneau","couscous d'agneau"], g:15, p:9, l:5, portion:400, unit:"g", name:"couscous d'agneau" },
-  { keys:["couscous légumes","couscous aux légumes","couscous végétarien"], g:16, p:4, l:2, portion:350, unit:"g", name:"couscous aux légumes" },
-  { keys:["tajine","tajine de poulet","tajine poulet","tajine d'agneau","tajine agneau"], g:9, p:10, l:6, portion:350, unit:"g", name:"tajine" },
-  { keys:["cassoulet"], g:10, p:9, l:9, portion:350, unit:"g" },
-  { keys:["hachis parmentier","parmentier"], g:12, p:7, l:6, portion:300, unit:"g", name:"hachis parmentier" },
-  { keys:["blanquette de veau","blanquette"], g:5, p:10, l:7, portion:300, unit:"g", name:"blanquette de veau" },
-  { keys:["boeuf bourguignon","bourguignon"], g:3, p:13, l:7, portion:300, unit:"g", name:"boeuf bourguignon" },
-  { keys:["pot-au-feu","pot au feu"], g:3, p:10, l:4, portion:400, unit:"g", name:"pot-au-feu" },
-  { keys:["tartiflette"], g:10, p:8, l:13, portion:350, unit:"g" },
+  { keys:["couscous royal"], g:16, p:9, l:6, na:345, portion:450, unit:"g" },
+  { keys:["couscous poulet","couscous au poulet"], g:15, p:8, l:3.5, na:307, portion:400, unit:"g", name:"couscous au poulet" },
+  { keys:["couscous merguez","couscous aux merguez"], g:15, p:8, l:6, na:313, portion:400, unit:"g", name:"couscous merguez" },
+  { keys:["couscous agneau","couscous d'agneau"], g:15, p:9, l:5, na:322, portion:400, unit:"g", name:"couscous d'agneau" },
+  { keys:["couscous légumes","couscous aux légumes","couscous végétarien"], g:16, p:4, l:2, na:274, portion:350, unit:"g", name:"couscous aux légumes" },
+  { keys:["tajine","tajine de poulet","tajine poulet","tajine d'agneau","tajine agneau"], g:9, p:10, l:6, na:430, portion:350, unit:"g", name:"tajine" },
+  { keys:["cassoulet"], g:10, p:9, l:9, na:416, portion:350, unit:"g" },
+  { keys:["hachis parmentier","parmentier"], g:12, p:7, l:6, na:322, portion:300, unit:"g", name:"hachis parmentier" },
+  { keys:["blanquette de veau","blanquette"], g:5, p:10, l:7, na:295, portion:300, unit:"g", name:"blanquette de veau" },
+  { keys:["boeuf bourguignon","bourguignon"], g:3, p:13, l:7, na:354, portion:300, unit:"g", name:"boeuf bourguignon" },
+  { keys:["pot-au-feu","pot au feu"], g:3, p:10, l:4, na:130, portion:400, unit:"g", name:"pot-au-feu" },
+  { keys:["tartiflette"], g:10, p:8, l:13, na:300, portion:350, unit:"g" },
   { keys:["raclette"], g:8, p:9, l:14, portion:400, unit:"g" },
   { keys:["fondue savoyarde","fondue au fromage","fondue"], g:2, p:15, l:25, portion:200, unit:"g", name:"fondue savoyarde" },
-  { keys:["choucroute garnie","choucroute"], g:5, p:8, l:9, portion:450, unit:"g", name:"choucroute garnie" },
-  { keys:["poulet basquaise"], g:5, p:12, l:7, portion:350, unit:"g" },
-  { keys:["poulet rôti"], g:0, p:27, l:10, portion:150, unit:"g" },
-  { keys:["galette complète","galette bretonne"], g:25, p:20, l:18, portion:1, unit:"unité", name:"galette complète" },
+  { keys:["choucroute garnie","choucroute"], g:5, p:8, l:9, na:552, portion:450, unit:"g", name:"choucroute garnie" },
+  { keys:["poulet basquaise"], g:5, p:12, l:7, na:355, portion:350, unit:"g" },
+  { keys:["poulet rôti"], g:0, p:27, l:10, na:160, portion:150, unit:"g" },
+  { keys:["galette complète","galette bretonne"], g:25, p:20, l:18, na:704, portion:1, unit:"unité", name:"galette complète" },
   { keys:["galette saucisse"], g:28, p:18, l:20, portion:1, unit:"unité" },
-  { keys:["tarte flambée","flammekueche"], g:28, p:9, l:13, portion:300, unit:"g", name:"tarte flambée" },
-  { keys:["pâté en croûte"], g:15, p:12, l:25, portion:100, unit:"g" },
-  { keys:["friand","feuilleté"], g:25, p:7, l:22, portion:80, unit:"g", name:"feuilleté" },
+  { keys:["tarte flambée","flammekueche"], g:28, p:9, l:13, na:654, portion:300, unit:"g", name:"tarte flambée" },
+  { keys:["pâté en croûte"], g:15, p:12, l:25, na:733, portion:100, unit:"g" },
+  { keys:["friand","feuilleté"], g:25, p:7, l:22, na:566, portion:80, unit:"g", name:"feuilleté" },
   { keys:["spaghetti bolognaise","spaghettis bolognaise","pâtes bolognaise","pâtes à la bolognaise"], g:22, p:8, l:5, portion:350, unit:"g", name:"spaghetti bolognaise" },
-  { keys:["pâtes carbonara","spaghetti carbonara","spaghettis carbonara","carbonara"], g:25, p:10, l:11, portion:300, unit:"g", name:"pâtes carbonara" },
+  { keys:["pâtes carbonara","spaghetti carbonara","spaghettis carbonara","carbonara"], g:25, p:10, l:11, na:347, portion:300, unit:"g", name:"pâtes carbonara" },
   { keys:["mac and cheese","mac n cheese","macaroni au fromage"], g:22, p:9, l:12, portion:300, unit:"g", name:"mac and cheese" },
-  { keys:["paella"], g:20, p:8, l:5, portion:350, unit:"g" },
-  { keys:["tortilla espagnole","tortilla de patatas"], g:10, p:7, l:9, portion:200, unit:"g", name:"tortilla espagnole" },
-  { keys:["gazpacho"], g:5, p:1, l:3, portion:250, unit:"ml" },
-  { keys:["salade de pâtes"], g:18, p:5, l:8, portion:250, unit:"g" },
-  { keys:["salade de riz"], g:20, p:4, l:6, portion:250, unit:"g" },
-  { keys:["taboulé"], g:22, p:3.5, l:6, portion:200, unit:"g" },
-  { keys:["salade de pommes de terre","salade piémontaise"], g:14, p:3, l:8, portion:200, unit:"g", name:"salade de pommes de terre" },
-  { keys:["falafel"], g:32, p:13, l:18, portion:100, unit:"g" },
-  { keys:["guacamole"], g:6, p:2, l:14, portion:50, unit:"g" },
-  { keys:["tzatziki"], g:4, p:3.5, l:5, portion:50, unit:"g" },
+  { keys:["paella"], g:20, p:8, l:5, na:343, portion:350, unit:"g" },
+  { keys:["tortilla espagnole","tortilla de patatas"], g:10, p:7, l:9, na:425, portion:200, unit:"g", name:"tortilla espagnole" },
+  { keys:["gazpacho"], g:5, p:1, l:3, na:293, portion:250, unit:"ml" },
+  { keys:["salade de pâtes"], g:18, p:5, l:8, na:378, portion:250, unit:"g" },
+  { keys:["salade de riz"], g:20, p:4, l:6, na:300, portion:250, unit:"g" },
+  { keys:["taboulé"], g:22, p:3.5, l:6, na:399, portion:200, unit:"g" },
+  { keys:["salade de pommes de terre","salade piémontaise"], g:14, p:3, l:8, na:529, portion:200, unit:"g", name:"salade de pommes de terre" },
+  { keys:["falafel"], g:32, p:13, l:18, na:347, portion:100, unit:"g" },
+  { keys:["guacamole"], g:6, p:2, l:14, na:543, portion:50, unit:"g" },
+  { keys:["tzatziki"], g:4, p:3.5, l:5, na:351, portion:50, unit:"g" },
   { keys:["bruschetta"], g:14, p:3, l:5, portion:2, unit:"unité" },
   // ── CHARCUTERIE SÈCHE / VIANDES SÉCHÉES ──
-  { keys:["chorizo","pepperoni","fuet","salami","salchichon","soppressata","saucisse sèche","saucisson italien","saucisson à l'ail","rosette","rosette de lyon","lomo","figatelli"], g:2, p:24, l:38, portion:30, unit:"g", ing:true },
-  { keys:["bresaola","viande des grisons","viande séchée","boeuf séché","bœuf séché","jerky","carne secca"], g:1, p:33, l:4, portion:40, unit:"g", ing:true },
-  { keys:["jambon cru","jambon de bayonne","jambon de pays","jambon ibérique","jambon iberique","jambon de parme","jambon fumé","jamon","pata negra","speck","coppa","lonzo","magret séché","magret fumé"], g:0, p:26, l:14, portion:40, unit:"g", ing:true },
-  { keys:["pancetta","guanciale","poitrine fumée","poitrine salée","lard","lard fumé","lardon fumé"], g:0, p:14, l:37, portion:30, unit:"g", ing:true },
-  { keys:["mortadelle","cervelas","knacki","saucisse de strasbourg","saucisse de francfort"], g:1.5, p:14, l:27, portion:50, unit:"g", ing:true },
-  { keys:["andouille","andouillette"], g:1, p:18, l:20, portion:100, unit:"g", ing:true },
-  { keys:["boudin noir","boudin"], g:3, p:14, l:25, portion:100, unit:"g", ing:true },
-  { keys:["boudin blanc"], g:5, p:10, l:17, portion:100, unit:"g", ing:true },
-  { keys:["bloc de foie gras","mousse de foie"], g:3, p:7, l:45, portion:40, unit:"g", ing:true },
-  { keys:["pâté de campagne","pâté de foie","pâté de porc","pâté de tête","terrine","terrine de campagne","terrine de canard"], g:1.5, p:13, l:27, portion:40, unit:"g", ing:true },
+  { keys:["chorizo","pepperoni","fuet","salami","salchichon","soppressata","saucisse sèche","saucisson italien","saucisson à l'ail","rosette","rosette de lyon","lomo","figatelli"], g:2, p:24, l:38, na:1690, portion:30, unit:"g", ing:true },
+  { keys:["bresaola","viande des grisons","viande séchée","boeuf séché","bœuf séché","jerky","carne secca"], g:1, p:33, l:4, na:2060, portion:40, unit:"g", ing:true },
+  { keys:["jambon cru","jambon de bayonne","jambon de pays","jambon ibérique","jambon iberique","jambon de parme","jambon fumé","jamon","pata negra","speck","coppa","lonzo","magret séché","magret fumé"], g:0, p:26, l:14, na:2115, portion:40, unit:"g", ing:true },
+  { keys:["pancetta","guanciale","poitrine fumée","poitrine salée","lard","lard fumé","lardon fumé"], g:0, p:14, l:37, na:956, portion:30, unit:"g", ing:true },
+  { keys:["mortadelle","cervelas","knacki","saucisse de strasbourg","saucisse de francfort"], g:1.5, p:14, l:27, na:967, portion:50, unit:"g", ing:true },
+  { keys:["andouille","andouillette"], g:1, p:18, l:20, na:820, portion:100, unit:"g", ing:true },
+  { keys:["boudin noir","boudin"], g:3, p:14, l:25, na:525, portion:100, unit:"g", ing:true },
+  { keys:["boudin blanc"], g:5, p:10, l:17, na:655, portion:100, unit:"g", ing:true },
+  { keys:["bloc de foie gras","mousse de foie"], g:3, p:7, l:45, na:514, portion:40, unit:"g", ing:true },
+  { keys:["pâté de campagne","pâté de foie","pâté de porc","pâté de tête","terrine","terrine de campagne","terrine de canard"], g:1.5, p:13, l:27, na:617, portion:40, unit:"g", ing:true },
   // ── LÉGUMES ÉLARGIS ──
-  { keys:["betterave","betteraves"], g:7, p:1.5, l:0.1, portion:100, unit:"g", ing:true },
-  { keys:["radis"], g:2, p:0.7, l:0.1, portion:50, unit:"g", ing:true },
-  { keys:["navet","panais","rutabaga","topinambour","salsifis"], g:5, p:1, l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["potiron","courge","butternut","potimarron","citrouille","courge spaghetti"], g:6, p:1, l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["fenouil"], g:4, p:1.2, l:0.2, portion:100, unit:"g", ing:true },
-  { keys:["endive","endives"], g:3, p:1, l:0.1, portion:100, unit:"g", ing:true },
-  { keys:["artichaut","artichauts","cœur d'artichaut"], g:8, p:3, l:0.3, portion:120, unit:"g", ing:true },
-  { keys:["asperge","asperges"], g:2, p:2.2, l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["chou de bruxelles","choux de bruxelles","chou kale","kale","chou chinois","chou-rave"], g:5, p:4, l:0.4, portion:150, unit:"g", ing:true },
+  { keys:["betterave","betteraves"], g:7, p:1.5, l:0.1, na:90, portion:100, unit:"g", ing:true },
+  { keys:["radis"], g:2, p:0.7, l:0.1, na:16, portion:50, unit:"g", ing:true },
+  { keys:["navet","panais","rutabaga","topinambour","salsifis"], g:5, p:1, l:0.2, na:67, portion:150, unit:"g", ing:true },
+  { keys:["potiron","courge","butternut","potimarron","citrouille","courge spaghetti"], g:6, p:1, l:0.2, na:1, portion:150, unit:"g", ing:true },
+  { keys:["fenouil"], g:4, p:1.2, l:0.2, na:17, portion:100, unit:"g", ing:true },
+  { keys:["endive","endives"], g:3, p:1, l:0.1, na:0, portion:100, unit:"g", ing:true },
+  { keys:["artichaut","artichauts","cœur d'artichaut"], g:8, p:3, l:0.3, na:45, portion:120, unit:"g", ing:true },
+  { keys:["asperge","asperges"], g:2, p:2.2, l:0.2, na:3.9, portion:150, unit:"g", ing:true },
+  { keys:["chou de bruxelles","choux de bruxelles","chou kale","kale","chou chinois","chou-rave"], g:5, p:4, l:0.4, na:9, portion:150, unit:"g", ing:true },
   { keys:["pak choï","pak choi","bok choy"], g:2, p:1.5, l:0.2, portion:100, unit:"g", ing:true },
   { keys:["blette","blettes"], g:3, p:2, l:0.2, portion:150, unit:"g", ing:true },
-  { keys:["cornichon","cornichons"], g:1.5, p:0.5, l:0.1, portion:20, unit:"g", ing:true },
-  { keys:["flageolet","flageolets","haricot beurre","haricots beurre","fèves"], g:12, p:7, l:1, portion:120, unit:"g", ing:true },
-  { keys:["petit pois carotte","petits pois carottes"], g:9, p:4, l:0.5, portion:200, unit:"g", ing:true },
-  { keys:["julienne de légumes","julienne","brunoise","brunoise de légumes"], g:5, p:1.8, l:0.3, portion:150, unit:"g", ing:true },
-  { keys:["jardinière de légumes","jardinière","macédoine de légumes","macédoine"], g:6, p:2.5, l:0.4, portion:150, unit:"g", ing:true },
-  { keys:["poêlée de légumes","poêlée","poêlée campagnarde","poêlée provençale","légumes sautés","légumes poêlés","légumes grillés","légumes rôtis","légumes du soleil","légumes au four"], g:5, p:2, l:2.5, portion:200, unit:"g", ing:true },
-  { keys:["mélange de légumes","mélange de légumes surgelés","légumes surgelés","légumes verts","légumes vapeur","crudités","crudité","petits légumes","légume"], g:5, p:2, l:0.3, portion:150, unit:"g", ing:true },
+  { keys:["cornichon","cornichons"], g:1.5, p:0.5, l:0.1, na:689, portion:20, unit:"g", ing:true },
+  { keys:["flageolet","flageolets","haricot beurre","haricots beurre","fèves"], g:12, p:7, l:1, na:9.3, portion:120, unit:"g", ing:true },
+  { keys:["petit pois carotte","petits pois carottes"], g:9, p:4, l:0.5, na:79, portion:200, unit:"g", ing:true },
+  { keys:["julienne de légumes","julienne","brunoise","brunoise de légumes"], g:5, p:1.8, l:0.3, na:54, portion:150, unit:"g", ing:true },
+  { keys:["jardinière de légumes","jardinière","macédoine de légumes","macédoine"], g:6, p:2.5, l:0.4, na:18, portion:150, unit:"g", ing:true },
+  { keys:["poêlée de légumes","poêlée","poêlée campagnarde","poêlée provençale","légumes sautés","légumes poêlés","légumes grillés","légumes rôtis","légumes du soleil","légumes au four"], g:5, p:2, l:2.5, na:167, portion:200, unit:"g", ing:true },
+  { keys:["mélange de légumes","mélange de légumes surgelés","légumes surgelés","légumes verts","légumes vapeur","crudités","crudité","petits légumes","légume"], g:5, p:2, l:0.3, na:23, portion:150, unit:"g", ing:true },
   // ── POISSONS & FRUITS DE MER élargis (cuissons, pané, cru, fumé, conserves) ──
-  { keys:["thon frais","steak de thon","thon grillé","thon poêlé","thon mi-cuit","thon cru","tataki de thon","thon blanc","germon"], g:0, p:26, l:3, portion:150, unit:"g", ing:true },
-  { keys:["thon à l'huile","thon a l'huile","thon huile"], g:0, p:25, l:14, portion:80, unit:"g", ing:true },
-  { keys:["sole","limande","lotte","turbot","raie","haddock","églefin","flétan","merlan","rouget","sandre","brochet","perche","loup","tilapia","pangasius","dorade","lingue","morue","morue salée","poisson blanc","poisson fumé"], g:0, p:18, l:1.5, portion:150, unit:"g", ing:true },
-  { keys:["poisson","poisson grillé","poisson poêlé","poisson vapeur","poisson cuit","poisson cru","poisson au four","filet de poisson"], g:0, p:18, l:3, portion:150, unit:"g", ing:true },
-  { keys:["truite","omble","saumonette","espadon","truite saumonée"], g:0, p:20, l:6, portion:150, unit:"g", ing:true },
-  { keys:["hareng","hareng fumé","rollmops","hareng mariné","sprat"], g:1, p:17, l:14, portion:80, unit:"g", ing:true },
-  { keys:["anchois","anchois à l'huile","filet d'anchois","anchoïade"], g:0, p:25, l:10, portion:20, unit:"g", ing:true },
-  { keys:["sardine à l'huile","sardines à l'huile","sardine a l'huile","sardines a l'huile"], g:0, p:24, l:11, portion:90, unit:"g", ing:true },
-  { keys:["tartare de saumon","tartare de thon","tartare de poisson","carpaccio de saumon","carpaccio de poisson","carpaccio de thon","sashimi","sashimi de saumon","ceviche","gravlax","saumon gravlax","saumon mariné"], g:1, p:21, l:8, portion:100, unit:"g", ing:true },
-  { keys:["poisson pané","poissons panés","colin pané","cabillaud pané","filet de poisson pané","filet de colin pané","croquette de poisson","poisson frit","filet pané"], g:17, p:12, l:10, portion:120, unit:"g", ing:true },
+  { keys:["thon frais","steak de thon","thon grillé","thon poêlé","thon mi-cuit","thon cru","tataki de thon","thon blanc","germon"], g:0, p:26, l:3, na:78, portion:150, unit:"g", ing:true },
+  { keys:["thon à l'huile","thon a l'huile","thon huile"], g:0, p:25, l:14, na:373, portion:80, unit:"g", ing:true },
+  { keys:["sole","limande","lotte","turbot","raie","haddock","églefin","flétan","merlan","rouget","sandre","brochet","perche","loup","tilapia","pangasius","dorade","lingue","morue","morue salée","poisson blanc","poisson fumé"], g:0, p:18, l:1.5, na:95, portion:150, unit:"g", ing:true },
+  { keys:["poisson","poisson grillé","poisson poêlé","poisson vapeur","poisson cuit","poisson cru","poisson au four","filet de poisson"], g:0, p:18, l:3, na:113, portion:150, unit:"g", ing:true },
+  { keys:["truite","omble","saumonette","espadon","truite saumonée"], g:0, p:20, l:6, na:46, portion:150, unit:"g", ing:true },
+  { keys:["hareng","hareng fumé","rollmops","hareng mariné","sprat"], g:1, p:17, l:14, na:89, portion:80, unit:"g", ing:true },
+  { keys:["anchois","anchois à l'huile","filet d'anchois","anchoïade"], g:0, p:25, l:10, na:1008, portion:20, unit:"g", ing:true },
+  { keys:["sardine à l'huile","sardines à l'huile","sardine a l'huile","sardines a l'huile"], g:0, p:24, l:11, na:291, portion:90, unit:"g", ing:true },
+  { keys:["tartare de saumon","tartare de thon","tartare de poisson","carpaccio de saumon","carpaccio de poisson","carpaccio de thon","sashimi","sashimi de saumon","ceviche","gravlax","saumon gravlax","saumon mariné"], g:1, p:21, l:8, na:138, portion:100, unit:"g", ing:true },
+  { keys:["poisson pané","poissons panés","colin pané","cabillaud pané","filet de poisson pané","filet de colin pané","croquette de poisson","poisson frit","filet pané"], g:17, p:12, l:10, na:338, portion:120, unit:"g", ing:true },
   { keys:["fish and chips"], g:28, p:10, l:12, portion:350, unit:"g", ing:true, name:"fish and chips" },
-  { keys:["rillettes de saumon","rillettes de thon","rillettes de maquereau","rillettes de poisson","mousse de poisson"], g:1, p:15, l:25, portion:30, unit:"g", ing:true },
-  { keys:["tarama","caviar","oeufs de saumon","œufs de saumon","oeufs de poisson","oeufs de lump"], g:4, p:12, l:25, portion:20, unit:"g", ing:true },
+  { keys:["rillettes de saumon","rillettes de thon","rillettes de maquereau","rillettes de poisson","mousse de poisson"], g:1, p:15, l:25, na:510, portion:30, unit:"g", ing:true },
+  { keys:["tarama","caviar","oeufs de saumon","œufs de saumon","oeufs de poisson","oeufs de lump"], g:4, p:12, l:25, na:533, portion:20, unit:"g", ing:true },
   { keys:["brandade","brandade de morue"], g:12, p:9, l:9, portion:250, unit:"g", ing:true },
   { keys:["bouillabaisse"], g:3, p:8, l:3, portion:350, unit:"g", ing:true },
-  { keys:["surimi","bâtonnet de surimi","bâtonnets de surimi","bâtonnet de crabe","bâtonnets de crabe"], g:9, p:9, l:1, portion:50, unit:"g", ing:true },
-  { keys:["crabe","chair de crabe","miettes de crabe","tourteau","araignée de mer","homard","langouste","langoustine","écrevisse","gambas","crevette rose"], g:0.5, p:18, l:1.2, portion:100, unit:"g", ing:true },
-  { keys:["crevettes panées","crevette panée","beignet de crevette","beignets de crevettes","tempura de crevettes","crevettes frites","crevettes tempura"], g:20, p:12, l:14, portion:100, unit:"g", ing:true },
-  { keys:["calamar","encornet","seiche","poulpe","pieuvre","chipiron","supion"], g:2, p:16, l:1.5, portion:100, unit:"g", ing:true },
+  { keys:["surimi","bâtonnet de surimi","bâtonnets de surimi","bâtonnet de crabe","bâtonnets de crabe"], g:9, p:9, l:1, na:628, portion:50, unit:"g", ing:true },
+  { keys:["crabe","chair de crabe","miettes de crabe","tourteau","araignée de mer","homard","langouste","langoustine","écrevisse","gambas","crevette rose"], g:0.5, p:18, l:1.2, na:275, portion:100, unit:"g", ing:true },
+  { keys:["crevettes panées","crevette panée","beignet de crevette","beignets de crevettes","tempura de crevettes","crevettes frites","crevettes tempura"], g:20, p:12, l:14, na:770, portion:100, unit:"g", ing:true },
+  { keys:["calamar","encornet","seiche","poulpe","pieuvre","chipiron","supion"], g:2, p:16, l:1.5, na:372, portion:100, unit:"g", ing:true },
   { keys:["calamar frit","calamars frits","rondelles de calamar","anneaux de calamar","calamars à la romaine","calamar à la romaine","beignet de calamar","beignets de calamars"], g:10, p:13, l:12, portion:120, unit:"g", ing:true },
-  { keys:["palourde","bigorneau","bulot","praire","pétoncle","coquillage","coquillages"], g:3, p:12, l:1.5, portion:120, unit:"g", ing:true },
-  { keys:["saint-jacques","noix de saint-jacques","noix de st jacques","saint jacques"], g:2, p:17, l:1, portion:120, unit:"g", ing:true },
+  { keys:["palourde","bigorneau","bulot","praire","pétoncle","coquillage","coquillages"], g:3, p:12, l:1.5, na:193, portion:120, unit:"g", ing:true },
+  { keys:["saint-jacques","noix de saint-jacques","noix de st jacques","saint jacques"], g:2, p:17, l:1, na:150, portion:120, unit:"g", ing:true },
   { keys:["coquille saint-jacques","coquilles saint-jacques"], g:8, p:9, l:8, portion:150, unit:"g", ing:true, name:"coquille Saint-Jacques" },
-  { keys:["saumon fumé"], g:0, p:23, l:12, portion:50, unit:"g", ing:true },
-  { keys:["truite fumée"], g:0, p:22, l:5, portion:60, unit:"g", ing:true },
-  { keys:["huître","huîtres"], g:0.5, p:1.2, l:0.3, portion:6, unit:"unité", name:"huîtres", ing:true },
-  { keys:["bâtonnet de poisson","bâtonnets de poisson","fish stick","fish finger","fish fingers"], g:3.5, p:2.5, l:2, portion:4, unit:"unité", name:"bâtonnets de poisson", ing:true },
-  { keys:["fruits de mer","plateau de fruits de mer","cocktail de fruits de mer","poêlée de fruits de mer","mélange de fruits de mer","salade de fruits de mer"], g:2, p:14, l:1.5, portion:200, unit:"g", ing:true },
+  { keys:["saumon fumé"], g:0, p:23, l:12, na:1220, portion:50, unit:"g", ing:true },
+  { keys:["truite fumée"], g:0, p:22, l:5, na:1300, portion:60, unit:"g", ing:true },
+  { keys:["huître","huîtres"], g:0.5, p:1.2, l:0.3, na:79, portion:6, unit:"unité", name:"huîtres", ing:true },
+  { keys:["bâtonnet de poisson","bâtonnets de poisson","fish stick","fish finger","fish fingers"], g:3.5, p:2.5, l:2, na:74, portion:4, unit:"unité", name:"bâtonnets de poisson", ing:true },
+  { keys:["fruits de mer","plateau de fruits de mer","cocktail de fruits de mer","poêlée de fruits de mer","mélange de fruits de mer","salade de fruits de mer"], g:2, p:14, l:1.5, na:402, portion:200, unit:"g", ing:true },
 ];
 
 // ── Analyse de la description : la quantite placee devant un aliment lui est associee ──
@@ -1860,13 +1903,22 @@ function computeFoodEntry(food, qty) {
     factor = perGram ? food.portion / 100 : food.portion;
     label = perGram ? "~" + food.portion + food.unit : "~" + food.portion + " " + food.unit;
   }
-  return { g: food.g * factor, p: food.p * factor, l: food.l * factor, label: label, isDefault: isDefault };
+  return { g: food.g * factor, p: food.p * factor, l: food.l * factor, na: food.na === undefined ? null : food.na * factor, label: label, isDefault: isDefault };
 }
 
 function parseDescription(text) {
   var t = normalizeText(text);
   var matches = findFoodMatches(t);
   var claimed = [];
+
+  // « cru » / « cuit » juste après l'aliment : « riz cru 80g » (valeurs avant cuisson si l'aliment en a, ex. riz, pâtes, lentilles) ;
+  // le mot est lu avec l'aliment pour que « pâtes cuites 150g » garde sa quantité
+  matches.forEach(function (m) {
+    var w = /^\s*(?:(cru|crue|crus|crues|sec|secs|seche|seches|a cuire)|cuit|cuite|cuits|cuites)(?![a-z])/.exec(t.slice(m.end));
+    if (!w) return;
+    if (w[1]) { if (!m.food.raw) return; m.raw = true; }
+    m.end += w[0].length;
+  });
 
   // Passe 1 : la quantite juste devant chaque aliment lui appartient
   matches.forEach(function (m) {
@@ -1895,17 +1947,23 @@ function parseDescription(text) {
   var totalG = 0;
   var totalP = 0;
   var totalL = 0;
+  var totalNa = 0;
+  var naMissing = [];   // aliments sans sodium connu : le total n'est alors pas donné (il serait faux)
   matches.forEach(function (m) {
-    var r = computeFoodEntry(m.food, m.qty || null);
+    var food = m.raw ? Object.assign({}, m.food, m.food.raw) : m.food;
+    var r = computeFoodEntry(food, m.qty || null);
     var g = Math.round(r.g);
     var p = Math.round(r.p);
     var l = Math.round(r.l);
     totalG += g;
     totalP += p;
     totalL += l;
-    items.push({ label: m.food.name || m.label, qtyLabel: r.label, isDefault: r.isDefault, g: g, p: p, l: l });
+    var name = (m.food.name || m.label) + (m.raw ? " cru" : "");
+    if (r.na === null) naMissing.push(name); else totalNa += r.na;
+    items.push({ label: name, qtyLabel: r.label, isDefault: r.isDefault, g: g, p: p, l: l });
   });
-  return { items: items, g: totalG, p: totalP, l: totalL, kcal: totalG * 4 + totalP * 4 + totalL * 9 };
+  return { items: items, g: totalG, p: totalP, l: totalL, kcal: totalG * 4 + totalP * 4 + totalL * 9,
+           na: naMissing.length ? null : totalNa, naMissing: naMissing };
 }
 
 function analyzeDescription() {
@@ -1921,7 +1979,7 @@ function analyzeDescription() {
   productsInDesc().forEach(function (p) {
     var m = productMacros(p);
     res.items.push({ label: p.name, qtyLabel: p.qty + " g", g: m.g, p: m.p, l: m.l });
-    res.g += m.g; res.p += m.p; res.l += m.l; res.na = (res.na || 0) + m.na;
+    res.g += m.g; res.p += m.p; res.l += m.l; if (res.na !== null) res.na += m.na;
   });
   res.kcal = res.g * 4 + res.p * 4 + res.l * 9;
   if (!res.items.length) {
@@ -1935,7 +1993,9 @@ function analyzeDescription() {
     ' — <b>' + Math.round(res.kcal) + ' kcal</b> · ' +
     '<span style="color:var(--run)">' + res.g + 'g glucides</span> · ' +
     '<span style="color:var(--nat)">' + res.p + 'g protéines</span> · ' +
-    '<span style="color:var(--velo)">' + res.l + 'g lipides</span>';
+    '<span style="color:var(--velo)">' + res.l + 'g lipides</span>' +
+    (res.na === null ? ' · <span style="color:var(--text-3)">sodium non calculé (pas de valeur pour ' + res.naMissing.join(", ") + ')</span>'
+      : ' · <span style="color:var(--text-2)">' + Math.round(res.na) + ' mg sodium</span>');
 
   // Pre-remplit les champs (sauf ceux modifies a la main)
   var fields = { m_glucides: res.g, m_proteines: res.p, m_lipides: res.l, m_kcal: Math.round(res.kcal) };
@@ -1945,9 +2005,9 @@ function analyzeDescription() {
       el.value = fields[id] || "";
     }
   });
-  // Sodium : seulement celui des produits trouvés (la liste d'aliments écrits à la main n'en a pas) ; pas touché une fois saisi à la main
+  // Sodium (table Ciqual) : seulement si tous les aliments reconnus en ont un (sinon le total serait faux : champ laissé vide) ; pas touché une fois saisi à la main
   var naEl = document.getElementById("m_sodium");
-  if (naEl && naEl.dataset.manual !== "true") naEl.value = Math.round(res.na || 0) || "";
+  if (naEl && naEl.dataset.manual !== "true") naEl.value = res.na === null ? "" : Math.round(res.na) || "";
 }
 
 function calcKcal() {

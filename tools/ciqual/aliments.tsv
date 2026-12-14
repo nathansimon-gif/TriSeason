@@ -1,0 +1,291 @@
+n°	aliment	lignes Ciqual	sodium (mg)	remarque
+0	riz blanc	Riz blanc, cuit, sans sel ajouté	18	cru : Riz blanc, cru@70
+1	riz complet	Riz complet, cuit, sans sel ajouté	14	cru : Riz complet, cru@70
+2	pâtes	Pâtes sèches, standard, cuites, sans sel ajouté	19	cru : Pâtes sèches, standard, crues@80
+3	pâtes complètes	Pâtes sèches, semi-complètes, cuites, sans sel ajouté	15	cru : Pâtes sèches, standard, crues@80
+4	pain complet	Pain complet ou intégral (à la farine T150)	470	
+5	pain	Pain de campagne ; Pain au levain ; Pain blanc (par ex. : baguette, boule…)	491	
+6	pain de mie	Pain de mie blanc, préemballé	429	
+7	pomme de terre	Pomme de terre, bouillie/cuite à l'eau	21	
+8	patate douce	Patate douce, cuite	32	
+9	patates	Frites de pommes de terre, surgelées, rôties/cuites au four	156	
+10	flocon avoine	Flocons d'avoine	4	
+11	granola	Muesli non enrichi en vitamines et minéraux (aliment moyen)	37	
+12	quinoa	Quinoa, bouilli/cuit à l'eau, sans sel ajouté	6	cru : Quinoa, cru@70
+13	boulgour	Boulgour de blé, cuit, sans sel ajouté ; Semoule ou graine de couscous complète, cuite, sans sel ajouté	14	cru : Boulgour de blé, cru;Semoule de blé dur, crue@70
+14	sarrasin	Sarrasin complet, cru	1	
+15	maïs	Maïs doux, appertisé, égoutté	236	
+16	céréale	Céréales pour petit déjeuner, non enrichies en vitamines et minéraux (aliment moyen)	174	
+17	crêpe	Crêpe, nature, préemballée, rayon frais	94	
+18	galette de riz	Galette de riz complet soufflé	7.9	macros Ciqual 
+19	brioche	Brioche nature, préemballée	401	
+20	croissant	Croissant, sans précision (aliment moyen)	477	
+21	lentille	Lentille, bouillie/cuite à l'eau (aliment moyen)	5.8	cru : Lentille, sèche (aliment moyen)@70
+22	pois chiche	Pois chiche, bouilli/cuit à l'eau	11	cru : Pois chiche, sec@70
+23	haricot rouge	Haricot rouge, bouilli/cuit à l'eau	8.4	cru : Haricot rouge, sec@70
+24	fève	Fève, bouillie/cuite à l'eau	10	
+25	soja	Boisson au soja, préemballée (aliment moyen)	28	
+26	poulet	Poulet, filet sans peau cru	43	
+27	cuisse de poulet	Poulet, cuisse, viande rôtie/cuite au four	104	
+28	dinde	Dinde, viande crue	118	
+29	boeuf	Boeuf, steak haché 10% MG cuit	68	
+30	veau	Veau, viande, cuite (aliment moyen)	75	
+31	porc	Porc, viande, cuite (aliment moyen)	47	
+32	agneau	Agneau, gigot rôti/cuit au four ; Agneau, épaule rôtie/cuite au four	86	
+33	jambon blanc	Jambon cuit, supérieur, découenné dégraissé	722	
+34	jambon sec	Jambon sec	2250	
+35	bacon	Lardon fumé, cru	1100	
+36	saucisse	Saucisse de Strasbourg ou knack, à cuire ; Saucisse de Strasbourg ou knack, à teneur réduite en sel, à cuire	698	
+37	saumon	Saumon, élevage, cru	45	
+38	thon	Thon germon ou thon blanc, cru	78	
+39	cabillaud	Cabillaud, cru	65	
+40	sardine	Sardine, crue	101	
+41	crevette	Crevette, cuite	640	
+42	moule	Moule commune, crue	339	
+43	oeuf	Oeuf cru	62	
+44	oeuf dur	Oeuf dur	62	
+45	lait entier	Lait entier (aliment moyen)	47	
+46	lait	Lait demi-écrémé (aliment moyen)	35	
+47	lait chocolaté	Boisson lactée aromatisée au chocolat, sucrée, au lait partiellement écrémé, non enrichie	38	
+48	yaourt nature	Yaourt ou lait fermenté, nature	40	
+49	yaourt grec	Yaourt à la grecque nature	32	
+50	skyr	Fromage frais type petit suisse, nature, 0% MG ; Fromage blanc, nature, 0% MG	40	
+51	fromage blanc	Fromage blanc, nature, 0% MG	36	
+52	cottage cheese	Fromage frais type petit suisse, nature, 4% MG environ ; Fromage blanc, nature, 0% MG	34	
+53	fromage	Fromage à pâte pressée cuite (aliment moyen)	372	
+54	emmental	Emmental ou emmenthal	245	
+55	cantal	Cantal ; Saint-Nectaire, sans précision	694	
+56	brie	Brie de Meaux	806	
+57	roquefort	Roquefort (fromage de brebis)	1290	
+58	chèvre	Crottin de Chavignol (fromage de chèvre)	518	
+59	mozzarella	Mozzarella au lait de vache	240	
+60	feta	Feta, au lait de brebis 70% minimum et lait de chèvre 30% maximum ; Fromage type feta, au lait de vache 100%	954	
+61	ricotta	Brousse (fromage de brebis frais au lactosérum)	303	
+62	mascarpone	Mascarpone	32	
+63	boursin	Fromage frais ou spécialité fromagère non affinée, ail et fines herbes, à tartiner, allégée en matière grasse	488	
+64	parmesan	Parmesan	628	
+66	crème fraîche	Crème 12 à 25% MG, légère, épaisse, rayon frais ; Crème 30% MG, fluide, UHT	29	
+67	tofu	Tofu nature, préemballé	10	
+68	tempeh	Tempeh	39	
+69	seitan	Seitan, préemballé	451	
+73	huile olive	Huile d'olive vierge extra	0	macros Ciqual 
+74	beurre	Beurre à 80% MG minimum, doux	14	macros Ciqual 
+75	margarine	Matière grasse ou graisse végétale solide (type margarine) pour friture ou graisse à frire	0	macros Ciqual 
+76	avocat	Avocat, chair sans peau, sans noyau, cru	6	macros Ciqual 
+77	amande	Amande, émondée, sans sel ajouté	19	macros Ciqual 
+78	noix de cajou	Noix de cajou, grillée, sans sel ajouté	6	macros Ciqual 
+79	noix de grenoble	Noix, cerneau, séchée	0	macros Ciqual 
+80	noisette	Noisette, sans sel ajouté	0	macros Ciqual 
+81	beurre de cacahuète	Beurre de cacahuète ou pâte d'arachide	426	macros Ciqual 
+83	tahini	Tahin ou purée de sésame	75	macros Ciqual 
+84	banane	Banane, chair sans peau, crue	0	
+85	pomme	Pomme Pink lady, chair sans peau, crue	0	
+86	poire	Poire, chair, crue (aliment moyen)	0	
+87	orange	Orange, chair sans peau, sans pépins, crue	0	
+88	kiwi	Kiwi, chair sans peau, avec pépins, cru	0	
+89	mangue	Mangue, chair sans peau, sans noyau, crue	0	
+90	ananas	Ananas, chair sans peau, cru	0	
+91	raisin	Raisin noir, cru	0	
+92	fraise	Fraise, crue	0	
+93	myrtille	Myrtille, crue	1	
+94	cerise	Ceriser, chair et peau, sans noyau, crue	0	
+95	melon	Melon cantaloup (par ex.: Charentais), chair sans peau, sans pépins, cru	24	
+96	pruneau	Pruneau, sans noyau, sec	0	
+97	brocoli	Brocoli, cuit (aliment moyen)	14	
+98	épinard	Épinard, cru	80	
+99	courgette	Courgette, chair et peau, crue	8	
+100	aubergine	Aubergine, cuite	1	
+101	poivron	Poivron rouge, cru	0	
+102	tomate	Tomate sans précision, crue (aliment moyen)	0	
+103	carotte	Carotte, cuite à la vapeur	45	
+104	concombre	Concombre, chair et peau, cru	4.8	
+105	salade	Laitue, crue	8.5	
+106	champignon	Champignon, tout type, cru	4.8	
+107	céleri	Céleri branche, cru	79	
+108	poireau	Poireau, cru	20	
+109	oignon	Oignon jaune, cru	0	
+111	petits pois	Petits pois, crus	5	
+112	haricot vert	Haricot vert, cru	6	
+113	chou-fleur	Chou-fleur, cuit à la vapeur ; Chou-fleur, bouilli/cuit à l'eau	2.5	
+114	miel	Miel	4.1	
+115	confiture	Confiture, autres fruits ou mélange de fruits (extra ou classique)	2.1	
+116	sauce tomate	Sauce tomate aux petits légumes, préemballée	389	
+117	ketchup	Ketchup, préemballé	900	
+118	mayonnaise	Mayonnaise (70% MG min.), préemballée	552	macros Ciqual 
+119	vinaigrette	Sauce vinaigrette (50 à 75% d'huile), préemballée	1010	macros Ciqual 
+120	sauce soja	Sauce soja, préemballée	5250	
+121	jus orange	Jus d'orange, pur jus	4.8	
+122	smoothie	Smoothie, sans précision sur la teneur en fruits et les ingrédients autres que fruits	3.8	
+123	café	Café, instantané, sans sucres ajoutés, prêt à boire	4	
+124	thé	Thé infusé, sans sucres ajoutés	1.6	
+126	eau de coco	Eau de coco	20	
+127	soda	Limonade, sucrée	5.7	
+128	chocolat noir	Chocolat noir 50 % de cacao environ, tablette	10	
+129	chocolat au lait	Chocolat au lait, tablette	78	
+130	yaourt sucré	Yaourt ou lait fermenté, aromatisé, sucré	33	
+131	glace	Glace ou crème glacée, bac ou pot (aliment moyen)	43	
+132	gâteau	Gâteau moelleux fourré au chocolat et enrobé ou nappé de chocolat, préemballé	124	
+133	biscuit	Biscuit sec, sablé, galette ou palet, au beurre	382	
+134	riz au lait	Riz au lait vanille, cannelle ou nature, rayon frais	44	
+138	pâte de fruit	Pâte de fruits	31	
+141	compote	Compote de pomme, sans précision sur la teneur en sucres ni sur le rayon (aliment moyen)	0	
+142	pizza	Pizza (aliment moyen)	494	
+143	burger	Hamburger, de restauration rapide	699	
+144	sandwich	Sandwich baguette (aliment moyen)	664	
+145	kebab	Sandwich grec ou kebab, pita, crudités	950	
+146	soupe	Soupe (aliment moyen)	291	
+147	risotto	Risotto, aux fromages, préemballé	328	
+148	curry	Poulet au curry et au lait de coco, préemballé	427	
+149	lasagne	Lasagnes ou canellonis à la viande (bolognaise), préemballés	385	
+150	quiche	Quiche lorraine, préemballée	500	
+151	salade composée	Salade composée avec viande ou poisson, appertisée	381	
+152	bolognaise	Sauce tomate à la viande ou sauce bolognaise, préemballée	469	
+154	poulet cru	Poulet, filet sans peau cru	43	
+155	boeuf cru	Boeuf, steak haché 10% MG cru	66	
+156	canard	Canard, viande rôtie/cuite au four	154	
+157	confit de canard	Confit de canard, appertisé	568	
+158	lapin	Lapin, viande cuite	63	
+159	gibier	Chevreuil, viande crue	21	
+163	foie gras	Foie gras, canard, bloc (aliment moyen)	514	
+164	abats	Abat, cuit (aliment moyen)	396	
+165	pâtes aux légumes	Pâtes fraîches farcies (ex : raviolis, tortellinis), cuites (aliment moyen)	281	
+169	vermicelles de riz	Vermicelle de riz, cuite, sans sel ajouté	9.5	
+170	gnocchis	Gnocchi à la pomme de terre, cuit	402	
+171	ravioles	Pâtes fraîches farcies (ex : raviolis, tortellinis), cuites (aliment moyen)	281	
+172	pain au chocolat	Pain au chocolat, artisanal	392	
+173	chausson aux pommes	Chausson aux pommes	340	
+174	éclair	Éclair	92	
+175	tarte aux pommes	Tarte ou tartelette aux pommes	122	
+176	tarte au citron	Tarte au citron	52	
+177	mille-feuille	Mille-feuille	168	
+180	macaron	Macaron moelleux fourré à la confiture ou à la crème	66	
+181	madeleine	Madeleine ordinaire, préemballée	355	
+183	far breton	Far breton aux pruneaux	93	
+184	clafoutis	Clafoutis aux fruits, rayon frais	77	
+185	gaufre	Gaufre bruxelloise ou liégeoise nature, artisanale	394	
+186	beignet	Beignet ou donut fourré aux fruits (fourrage type confiture), préemballé	283	
+187	chouquette	Chouquette	422	
+188	kouign-amann	Kouign Amann, artisanal	340	
+189	moutarde	Moutarde	2300	
+191	sauce salade	Sauce crudités ou sauce salade, allégée en matière grasse, préemballée	1010	
+192	sauce barbecue	Sauce barbecue, préemballée	706	
+193	sauce curry	Sauce au curry, chaude, préemballée	447	
+194	béchamel	Sauce béchamel, préemballée	274	
+195	sauce au poivre	Sauce au poivre, chaude, préemballée	630	
+196	sauce tartare	Sauce tartare, préemballée	799	
+197	sauce cocktail	Sauce américaine, préemballée	1180	
+198	tapenade	Tapenade, préemballée	1280	
+199	sauce aigre-douce	Sauce aigre douce, préemballée	406	
+200	chips	Chips de pommes de terre nature ou aromatisées	652	
+201	cacahuètes	Cacahuète, grillée à sec, salée	700	
+202	saucisson	Saucisson sec pur porc	1780	
+203	olives	Olive (aliment moyen)	1130	
+204	bretzels	Bretzel, pain frais	1340	
+205	gressins	Gressin, nature (sans sésame)	773	
+206	biscuits apéritifs	Biscuit ou cracker apéritif (aliment moyen)	1030	
+207	pistaches	Pistache, grillée, salée	664	
+208	noix de cajou grillées salées	Noix de cajou, grillée, salée	455	
+209	rillettes	Rillettes de poulet ; Rillettes d'oie	493	
+210	fromage apéritif	Spécialité fromagère fondue aromatisée en cubes pour l’apéritif (cubes de fromage fondu au lait de vache)	873	
+211	cheeseburger	Cheeseburger, de restauration rapide	812	
+212	hot dog	Hot-dog, préemballé	742	
+213	croque-monsieur	Croque-monsieur, préemballé	831	
+214	croque-madame	Croque-madame, fait maison	884	
+215	panini	Sandwich panini, jambon cru mozzarella, tomates	714	
+216	french tacos	Sandwich grec ou kebab, baguette, crudités	1327	
+217	taco	Tortilla souple (à garnir), à base de maïs ; Fajita au poulet, préparé maison avec un kit	258	
+218	burrito	Burritos au boeuf	961	
+219	fajita	Fajita au poulet, préparé maison avec un kit	512	
+221	sandwich jambon beurre	Sandwich baguette, jambon, oeuf, crudités, beurre	889	
+222	sandwich club	Sandwich baguette (aliment moyen)	859	
+223	sandwich thon	Sandwich baguette, thon crudités mayonnaise, fait maison	669	
+224	nugget	Nuggets ou croquette panée de poulet, préemballé	99	
+225	cordon bleu	Cordon bleu de volaille, préemballé	833	
+226	nem	Nem ou pâté impérial, préemballé, cuit (aliment moyen)	322	
+227	rouleau de printemps	Rouleau de printemps	94	
+228	sushi	Sushi ou maki aux produits de la mer	64	
+229	maki	Sushi ou maki aux produits de la mer	52	
+230	california roll	Sushi ou maki aux produits de la mer	70	
+234	riz cantonais	Riz cantonais, préemballé	361	
+237	samoussa	Samossa ou samoussa ou brick garni, préemballé, cuit	314	
+240	ratatouille	Ratatouille cuisinée, préemballée	369	
+241	chili con carne	Chili con carne, préemballé	371	
+243	couscous royal	Couscous royal (avec plusieurs viandes), préemballé	345	
+244	couscous poulet	Couscous au poulet	307	
+245	couscous merguez	Couscous à la viande, préemballé	313	
+246	couscous agneau	Couscous au mouton	322	
+247	couscous légumes	Couscous de légumes, préemballé	274	
+248	tajine	Tajine de poulet, préemballé ; Tajine de mouton, préemballé	430	
+249	cassoulet	Cassoulet au canard ou oie, appertisé	416	
+250	hachis parmentier	Hachis parmentier à la viande, préemballé	322	
+251	blanquette de veau	Blanquette de veau, préemballée	295	
+252	boeuf bourguignon	Boeuf bourguignon, préemballé	354	
+253	pot-au-feu	Pot-au-feu, préemballé	130	
+254	tartiflette	Tartiflette (pommes de terre, reblochon, lardons…), préemballée	300	
+257	choucroute garnie	Choucroute garnie, préemballée	552	
+258	poulet basquaise	Poulet basquaise, préemballé	355	
+259	poulet rôti	Poulet, viande et peau rôties/cuites au four	160	
+260	galette complète	Crêpe ou galette complète (oeuf, jambon, fromage), préemballée	704	
+262	tarte flambée	Flammenkueche ou tarte flambée aux lardons, préemballée	654	
+263	pâté en croûte	Pâté en croûte	733	
+264	friand	Feuilleté ou friand salé (aliment moyen)	566	
+266	pâtes carbonara	Pâtes à la carbonara (spaghetti, tagliatelles…), préemballées	347	
+268	paella	Paëlla, préemballée	343	
+269	tortilla espagnole	Tortilla espagnole aux oignons (omelette aux pommes de terre et oignons), préemballée	425	
+270	gazpacho	Soupe froide type gaspacho ou gazpacho, préemballée	293	
+271	salade de pâtes	Salade de pâtes aux légumes et poisson ou viande, avec sauce, préemballée	378	
+272	salade de riz	Salade de riz au thon et légumes, avec sauce, préemballée	300	
+273	taboulé	Taboulé ou salade de semoule aux légumes, préemballé	399	
+274	salade de pommes de terre	Salade de pommes de terre, faite maison	529	
+275	falafel	Falafel ou boulette de pois-chiche et/ou fève, préemballé	347	
+276	guacamole	Guacamole, préemballé	543	
+277	tzatziki	Tzatziki à base de yaourt, préemballé	351	
+279	chorizo	Chorizo	1690	
+280	bresaola	Bresaola	2060	
+281	jambon cru	Jambon sec de Parme ; Jambon cru fumé	2115	
+282	pancetta	Poitrine de porc en salaison, fumée, crue	956	
+283	mortadelle	Mortadelle	967	
+284	andouille	Andouille	820	
+285	boudin noir	Boudin noir, grillé/poêlé	525	
+286	boudin blanc	Boudin blanc, grillé/poêlé	655	
+287	bloc de foie gras	Foie gras, canard, bloc (aliment moyen)	514	
+288	pâté de campagne	Pâté ou terrine de campagne	617	
+289	betterave	Betterave rouge, cuite	90	
+290	radis	Radis rouge, cru	16	
+291	navet	Navet, pelé, cru	67	
+292	potiron	Citrouille, chair sans peau, crue	1	
+293	fenouil	Fenouil, cuit (aliment moyen)	17	
+294	endive	Endive, crue	0	
+295	artichaut	Artichaut, fond, surgelé, cru	45	
+296	asperge	Asperge, bouillie/cuite à l'eau (aliment moyen)	3.9	
+297	chou de bruxelles	Chou de Bruxelles, bouilli/cuit à l'eau	9	
+300	cornichon	Cornichon, au vinaigre	689	
+301	flageolet	Haricot flageolet, bouilli/cuit à l'eau	9.3	
+302	petit pois carotte	Petits pois et carottes, surgelés, crus	79	
+303	julienne de légumes	Julienne ou brunoise de légumes, surgelée, crue	54	
+304	jardinière de légumes	Macédoine de légumes, précuite, à finir de cuire, surgelée	18	
+305	poêlée de légumes	Poêlée de légumes assaisonnés grillée, méridionale ou méditerranéenne, surgelée, crue	167	
+306	mélange de légumes	Légume cuit (aliment moyen)	23	
+307	thon frais	Thon germon ou thon blanc, cru	78	
+308	thon à l'huile	Thon à l'huile de tournesol, entier, appertisé, égoutté	373	
+309	sole	Limande-sole, crue	95	
+310	poisson	Poisson blanc, cuit (aliment moyen)	113	
+311	truite	Truite arc en ciel, élevage, crue	46	
+312	hareng	Hareng, cru	89	
+313	anchois	Anchois, filets, marinés à l'huile, semi-conserve, égouttés	1008	
+314	sardine à l'huile	Sardine, à l'huile d'olive, appertisée, égouttée	291	
+315	tartare de saumon	Carpaccio de saumon avec marinade, fait maison ; Saumon, élevage, cru	138	
+316	poisson pané	Poisson pané, frit	338	
+318	rillettes de saumon	Rillettes de saumon, préemballées	510	
+319	tarama	Tarama, au saumon fumé, préemballé	533	
+322	surimi	Surimi, bâtonnets, tranche ou râpé saveur crabe	628	
+323	crabe	Crabe, cru	275	
+324	crevettes panées	Beignet de crevette	770	
+325	calamar	Seiche, crue	372	
+327	palourde	Bigorneau, cuit	193	
+328	saint-jacques	Pétoncle ou peigne du Pérou, noix, crue	150	
+330	saumon fumé	Saumon fumé	1220	
+331	truite fumée	Truite, élevage, fumée	1300	
+332	huître	Huître creuse, crue	79	
+333	bâtonnet de poisson	Nuggets ou croquette panée de poisson, préemballé	74	
+334	fruits de mer	Fruits de mer, mélange ou cocktail, surgelés, cuits	402	
