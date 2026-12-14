@@ -332,10 +332,10 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="off_q">Produit du commerce</label>
+        <label class="form-label" for="off_q">Aliment ou produit du commerce</label>
         <div class="off-search">
           <input class="form-input" id="off_q" type="search" enterkeyhint="search" autocomplete="off"
-                 placeholder="Nom ou code-barres (ex. compote Andros)" onkeydown="if(event.key==='Enter'){event.preventDefault();offSearch();}">
+                 placeholder="Nom ou code-barres (ex. riz, compote Andros)" onkeydown="if(event.key==='Enter'){event.preventDefault();offSearch();}">
           <button type="button" class="btn btn--sm" onclick="offSearch()">Chercher</button>
           <button type="button" class="btn btn--sm" onclick="offOpenScanner()">Scanner</button>
         </div>
@@ -1126,12 +1126,48 @@ function offStatus(html) {
 }
 const OFF_ERROR = 'La recherche Open Food Facts est saturée pour le moment. Réessaie dans quelques minutes, essaie avec le code-barres (plus fiable), ou écris l’aliment dans la description.';
 
+// ── Table Ciqual (Anses) : aliments courants, sur l'appareil ─────────────────
+// ciqual.json (fabriqué par tools/ciqual/build.py) : [code, nom, kcal, prot., gluc., lip., sodium mg] pour 100 g.
+// Lu une seule fois, à la première recherche ; aucune donnée de l'utilisateur ne quitte l'appareil.
+let ciqualData = null, ciqualLoading = null;
+function loadCiqual() {
+  if (ciqualData) return Promise.resolve(ciqualData);
+  if (!ciqualLoading) ciqualLoading = fetch('ciqual.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(list => (ciqualData = list.map(f => ({ f, n: normalizeText(f[1]).replace(/[^a-z0-9 ]+/g, ' ') }))))
+    .catch(() => { ciqualLoading = null; return []; });
+  return ciqualLoading;
+}
+// Chaque mot tapé doit commencer un mot du nom ; les noms qui commencent par la recherche et les plus courts passent d'abord
+function ciqualSearch(q, max) {
+  const words = normalizeText(q).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean).map(w => w.length > 3 ? w.replace(/(?:s|x)$/, '') : w);
+  if (!words.length || !ciqualData) return [];
+  const found = [];
+  ciqualData.forEach(({ f, n }) => {
+    const tokens = n.split(' ');
+    let score = 0;
+    for (const w of words) {
+      const at = tokens.findIndex(t => t.startsWith(w));
+      if (at < 0) return;
+      score += at;
+    }
+    found.push({ f, score: score * 20 + f[1].length });
+  });
+  return found.sort((a, b) => a.score - b.score).slice(0, max).map(({ f }) => ({
+    code: 'ciqual:' + f[0], name: f[1], brand: '', pack: '', src: 'ciqual',
+    kcal: f[2] || 0, p: f[3] || 0, g: f[4] || 0, l: f[5] || 0, na: f[6] || 0, serving: null }));
+}
+
 async function offSearch() {
   const q = document.getElementById('off_q').value.trim();
   if (!q) { document.getElementById('off_q').focus(); return; }
   if (/^\d{8,14}$/.test(q)) return offLookup(q);
   const seq = ++offSeq;
   offStatus('<span class="spinner"></span>Recherche…');
+  // Aliments courants (table Ciqual, sur l'appareil) : affichés tout de suite, avant la réponse d'Open Food Facts
+  await loadCiqual();
+  if (seq !== offSeq) return;
+  const common = ciqualSearch(q, 6);
+  if (common.length) { offFound = common; renderOffResults(q, true); }
   try {
     // Par le serveur ORKA s'il est en place (nouvelle recherche, plus rapide),
     // sinon directement l'ancienne recherche d'Open Food Facts.
@@ -1152,10 +1188,14 @@ async function offSearch() {
     const list = await offWithNutrients(raw);
     if (seq !== offSeq) return;
     const seen = new Set();
-    offFound = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
+    const shop = list.map(offProduct).filter(Boolean).sort((a, b) => offDetail(b) - offDetail(a))
       .filter(x => { const k = [x.name, x.brand, x.pack, Math.round(x.kcal)].join('|').toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, 8);
+    offFound = common.concat(shop);
     renderOffResults(q);
-  } catch (e) { if (seq === offSeq) offStatus(OFF_ERROR); }
+  } catch (e) {
+    if (seq !== offSeq) return;
+    if (common.length) renderOffResults(q, true, true); else offStatus(OFF_ERROR);
+  }
 }
 
 // Plus un produit est détaillé (marque, poids du paquet), plus il passe haut dans la liste
@@ -1196,14 +1236,17 @@ async function offLookup(code) {
 
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
-function renderOffResults(q) {
+// pending : la recherche des produits du commerce continue ; failed : elle n'a pas abouti (les aliments Ciqual restent proposés)
+function renderOffResults(q, pending, failed) {
   if (!offFound.length) { offStatus('Aucun produit trouvé pour « ' + escHtml(q) + ' ». Essaie un autre nom, la marque, ou le code-barres.'); return; }
   document.getElementById('off_results').innerHTML = '<div class="off-list">' + offFound.map((p, i) =>
     `<button type="button" class="off-item" id="off_item_${i}" onclick="selectOffProduct(${i})">
-      <span>${escHtml(p.name)}${p.brand || p.pack ? ' <span class="off-item__brand">– ' + escHtml([p.brand, p.pack].filter(Boolean).join(' – ')) + '</span>' : ''}</span>
-      <span class="off-item__macros">${Math.round(p.g)} g gluc. · ${Math.round(p.kcal)} kcal /100 g</span>
+      <span>${escHtml(p.name)}${p.src === 'ciqual' ? ' <span class="off-item__brand">– Ciqual</span>' : p.brand || p.pack ? ' <span class="off-item__brand">– ' + escHtml([p.brand, p.pack].filter(Boolean).join(' – ')) + '</span>' : ''}</span>
+      <span class="off-item__macros">${p.src === 'ciqual' ? '' : Math.round(p.g) + ' g gluc. · '}${Math.round(p.kcal)} kcal /100 g</span>
     </button><div id="off_qty_${i}"></div>`).join('') + '</div>'
-    + (offFound.some(p => !p.brand) ? '<div class="off-status">Certains produits n’ont que leur nom dans Open Food Facts. Ajoute la marque pour être plus précis (« jambon herta »).</div>' : '');
+    + (pending ? '<div class="off-status"><span class="spinner"></span>Recherche des produits du commerce…</div>' : '')
+    + (failed ? '<div class="off-status">' + OFF_ERROR + '</div>' : '')
+    + (!pending && !failed && offFound.some(p => !p.brand && p.src !== 'ciqual') ? '<div class="off-status">Certains produits n’ont que leur nom dans Open Food Facts. Ajoute la marque pour être plus précis (« jambon herta »).</div>' : '');
 }
 
 function selectOffProduct(i) {

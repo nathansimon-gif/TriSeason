@@ -143,7 +143,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: findChromium() });
 
   // Ouvre un contexte « utilisateur connecté » avec des données de test.
-  async function newUser({ uid = 'testeur', data = sampleData(), consent = true, external, ctxOpts = {} } = {}) {
+  async function newUser({ uid = 'testeur', data = sampleData(), consent = true, external, ctxOpts = {}, ciqual = false } = {}) {
     // Messages de nouveauté déjà vus, sauf si le test le précise (news_seen: [] pour les voir)
     if (data && !('news_seen' in data)) data = { ...data, news_seen: ['muscu', 'sports', 'orka', 'rappels'] };
     // Résumé du mois déjà vu, sauf si le test le précise (month_seen: null pour le voir)
@@ -155,6 +155,8 @@ async function main() {
     await ctx.route(/gstatic\.com/, r => r.request().url().includes('app-compat')
       ? r.fulfill({ body: firebaseStub(currentUid), contentType: 'application/javascript' })
       : r.fulfill({ body: '', contentType: 'application/javascript' }));
+    // La table Ciqual n'est lue que par les tests qui la demandent (ciqual: true) : les autres testent la recherche Open Food Facts seule
+    if (!ciqual) await ctx.route(/ciqual\.json/, r => r.fulfill({ status: 404, body: '' }));
     if (external) ctx.on('request', r => { const h = new URL(r.url()).host; if (!h.startsWith('127.0.0.1')) external.add(h); });
     await ctx.addInitScript(([d, u, c]) => {
       if (sessionStorage.getItem('__seeded')) return;
@@ -450,6 +452,34 @@ async function main() {
     assert(saved.glucides === 87 && saved.products?.length === 2 && saved.products[0].qty === 200 && !saved.products[0].label, 'repas enregistré : ' + JSON.stringify(saved));
     assert(asked.length === 3 && asked[0].includes('workers.dev/off/search?q=compote') && asked[1].includes('openfoodfacts.org/api/v2/product/1.json') && asked[2].includes('openfoodfacts.org/api/v2/product/3017620422003'), 'requêtes : ' + asked.join(' | '));   // 2e : valeurs du produit qui n'en avait pas
     return 'recherche, code-barres et enregistrement';
+  });
+
+  await test('Nutrition : recherche d’aliments courants (table Ciqual) avec sodium, avant Open Food Facts', async () => {
+    const v = await newUser({ ciqual: true });
+    await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, async r => {
+      await new Promise(res => setTimeout(res, 1500));   // Open Food Facts lent : les aliments courants doivent déjà être là
+      r.fulfill({ status: 503, body: 'saturé', headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(700);
+    await v.page.evaluate(() => openMealModal());
+    await v.page.fill('#off_q', 'saumon fumé'); await v.page.click('text=Chercher');
+    await v.page.waitForSelector('.off-item', { timeout: 1200 });
+    const names = await v.page.$$eval('.off-item', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    await v.page.click('.off-item >> nth=0');
+    await v.page.fill('#off_qty_input', '50'); await v.page.click('text=Ajouter au repas');
+    const na = await v.page.inputValue('#m_sodium');
+    await v.page.evaluate(() => saveMealForm());
+    const saved = await v.page.evaluate(() => { const m = TS.getData().nutrition.meals; return m[m.length - 1]; });
+    // Sans réponse d'Open Food Facts, les aliments Ciqual restent proposés avec le message habituel
+    await v.page.evaluate(() => openMealModal());
+    await v.page.fill('#off_q', 'riz'); await v.page.click('text=Chercher');
+    await v.page.waitForSelector('.off-item'); await v.page.waitForSelector('#off_results .off-status >> text=saturée', { timeout: 15000 });
+    const rice = await v.page.$$eval('.off-item', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    assert(!v.errors.length, 'erreur JavaScript : ' + v.errors[0]);
+    await v.ctx.close();
+    assert(names.length >= 1 && names.every(n => /Ciqual/.test(n)) && /^Saumon fumé/.test(names[0]), 'aliments : ' + JSON.stringify(names));
+    assert(Number(na) > 300 && saved.sodium === Number(na) && /^ciqual:/.test(saved.products[0].code), `sodium ${na} (50 g de saumon fumé), repas : ` + JSON.stringify(saved));
+    assert(rice.length >= 3 && /^Riz/.test(rice[0]), 'aliments « riz » : ' + JSON.stringify(rice));
   });
 
   await test('Nutrition : sodium des produits (g ou sel), des ravitaillements et du jour', async () => {

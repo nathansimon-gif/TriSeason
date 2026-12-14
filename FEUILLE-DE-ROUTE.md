@@ -9,7 +9,7 @@ Les cases cochées passent dans « Fait » en bas de page.
 
 ## Maintenant (en cours)
 
-- [ ] 🧑🤖 **Notifications et rappels sur le téléphone (retenus le 23/11, voir les décisions ci-dessous)** (demandé le 14/11/2026 ; **à reprendre avec Nathan après le rapport du lundi 16 novembre**, il a demandé qu'on le lui rappelle). Chaque rappel activé ou non par la personne (Profil → Paramètres), à l'heure qu'elle choisit :
+- [x] 🧑🤖 **Notifications et rappels sur le téléphone : fait (PR n° 115, 117, 118, ouverts à tous le 01/12/2026) ; reste seulement l'espace pro (« notification quand un pro ajoute quelque chose »), à faire avec l'espace pro** (retenus le 23/11, voir les décisions ci-dessous) (demandé le 14/11/2026 ; **à reprendre avec Nathan après le rapport du lundi 16 novembre**, il a demandé qu'on le lui rappelle). Chaque rappel activé ou non par la personne (Profil → Paramètres), à l'heure qu'elle choisit :
   - **Courses** : à J-7 d'une compétition (et pourquoi pas la veille)
   - **Séances prévues** : le matin, pour celles du jour seulement (décidé le 23/11 : pas la veille, pour ne pas être trop envahissant)
   - **Repas** : le soir si rien n'est noté pour la journée
@@ -29,7 +29,7 @@ Les cases cochées passent dans « Fait » en bas de page.
   - sur strava.com/settings/api : changer le **nom de l'application** en ORKA (c'est le nom que les gens voient en connectant Strava)
   - *facultatif* : une adresse e-mail au nouveau nom (aujourd'hui tri.season.tracker@gmail.com, gardée en attendant), et le nom du projet dans la console Firebase / l'e-mail de mot de passe oublié
   - *plus tard, avec Claude* : changer l'adresse du site (aujourd'hui …github.io/TriSeason/). Attention : il faut aussi mettre à jour Firebase (domaines autorisés) et Strava (domaine de retour), sinon la connexion casse ; les applis installées sur les téléphones devront être réinstallées
-- [ ] 🧑 Dans un mois environ (fin novembre 2026) : décider avec Claude de supprimer les **copies de secours** de l'ancien rangement (`users/{uid}/backup/v1`), une fois que tout fonctionne
+- [ ] 🧑 **Copies de secours de l'ancien rangement** : décidé le 14/12/2026 de les supprimer (tout fonctionne). Claude ne peut pas (la clé du rapport est en lecture seule, volontairement) : à supprimer dans la console Firebase (Firestore → `users` → le compte → `backup` → `v1` → Supprimer). 4 comptes concernés au 14/12 (les identifiants commencent par 2FXf5U, XNtGEV, kSpcCI, ogjWCD), tous déjà au nouveau rangement
 
 ## Bientôt (dans le mois)
 
@@ -58,7 +58,7 @@ Les cases cochées passent dans « Fait » en bas de page.
   - [x] 🧑🤖 **Mots de passe, fait le 16/11/2026** : 8 caractères minimum, une majuscule, un chiffre, un caractère spécial, à la création de compte (appli : PR #94 ; Firebase : « Exiger l'application » réglé par Nathan, vérifié par Claude) ; les comptes existants gardent leur mot de passe
   - 🧑 *À décider* : **sauvegardes automatiques** de la base (aujourd'hui aucune ; demande le forfait Blaze, quelques centimes par mois à ton échelle) : protège contre une erreur qui effacerait des données
   - 🧑 Firebase, *facultatif* : personnaliser l'e-mail de réinitialisation (*Authentication → Templates*) avec le nom de l'appli (à faire une fois le nouveau nom choisi)
-  - 🧑🤖 Fin novembre : décider de supprimer les **copies de secours** de l'ancien rangement (voir « Maintenant »)
+  - 🧑 Supprimer les **copies de secours** de l'ancien rangement (décidé le 14/12, voir « Maintenant »)
 
 **Prochaines tâches, dans cet ordre :**
 
@@ -162,6 +162,7 @@ Les cases cochées passent dans « Fait » en bas de page.
 | Date | PR | Quoi |
 |---|---|---|
 | 12/12/2026 | #121 | **Sodium.** Champ « Sodium (mg) » dans les repas (rempli tout seul pour les produits trouvés avec Open Food Facts : sodium, ou sel × 400) et dans les ravitaillements (mg par unité), affiché sur la carte du repas, dans la liste des ravitaillements et dans le bilan du jour (avec l'équivalent en sel). Préréglages avec sodium : Tailwind seulement (valeur d'étiquette concordante) ; les autres gels sont à compléter sur l'emballage. À faire : valeurs des autres produits (Maurten, SIS, GU… : sources contradictoires, à lire sur les emballages), sodium des aliments écrits à la main avec la table CIQUAL. Reste : objectifs en g/kg, CIQUAL, formule de Black et al. 1996 |
+| 14/12/2026 | #123 | **Table Ciqual dans la recherche d'aliments.** La recherche de Nutrition (renommée « Aliment ou produit du commerce ») propose d'abord les aliments courants de la table Ciqual de l'Anses (3 478 aliments, avec calories, macros et **sodium**), tout de suite et sans réseau, puis les produits Open Food Facts ; un aliment Ciqual s'ajoute au repas comme un produit (quantité en g). Source citée dans la politique de confidentialité. Pas fait : le sodium des 335 aliments de la reconnaissance du texte (« riz 150g »), car le rapprochement automatique par le nom se trompe ; à faire à la main avec la diététicienne. Reste : formule de Black et al. 1996 (coefficients à fournir) |
 | 12/12/2026 | #122 | **Objectifs en g/kg.** Carte « Objectifs du jour » dans Nutrition : protéines, glucides, lipides en g par kg de poids (jour d'entraînement / jour de repos, repos vide = mêmes valeurs) et sodium en mg par jour, avec le suivi du jour (poids du jour, barres de progression). Reste : CIQUAL, formule de Black et al. 1996 |
 | 12/12/2026 | #120 | **Sexe dans le profil, métabolisme de base adapté.** Nouveau champ facultatif « Sexe » (Profil → Mon profil). La formule du métabolisme de base (Mifflin-St Jeor) retire 166 kcal pour une femme (avant : toujours calculée comme pour un homme, ce qui surestimait) ; sans choix, rien ne change. Pour un homme, l'option « Cycle menstruel » n'est plus proposée (Forme et Profil), sauf si elle était déjà activée. Reste (demandé par Nathan après son rendez-vous avec une nutritionniste) : sodium (Open Food Facts, gels, repas), objectifs en g/kg de poids, table CIQUAL (remplace la liste d'aliments écrite à la main), formule de Black et al. 1996 (en attente des coefficients), formule choisie par le pro avec l'espace pro |
 | 12/12/2026 | #119 | **Calories : le même chiffre que Strava.** Une séance reliée à Strava (par exemple arrivée d'abord par un fichier de la montre COROS) gardait le chiffre de la montre (ex. 502 kcal chez nous contre 471 chez Strava). Désormais, pour les séances des 30 derniers jours, l'appli reprend les calories de Strava ; une séance dont les calories ont été saisies à la main n'est plus touchée. Prochaines étapes demandées par Nathan après le rendez-vous avec une nutritionniste : champ sexe et métabolisme de base, sodium (Open Food Facts, gels, repas), objectifs en g/kg, table CIQUAL, formule de Black et al. 1996 (en attente des coefficients) |
