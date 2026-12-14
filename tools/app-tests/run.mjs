@@ -454,6 +454,18 @@ async function main() {
     return 'recherche, code-barres et enregistrement';
   });
 
+  await test('Mention « à titre indicatif » en bas des pages de l’appli (pas sur l’aide publique)', async () => {
+    const v = await newUser({ data: sampleData() });
+    for (const p of ['index', 'forme', 'nutrition', 'profile']) {
+      await v.page.goto(`${BASE}/${p}.html`); await v.page.waitForTimeout(700);
+      const n = await v.page.locator('.app-note').count();
+      if (n !== 1) throw new Error(p + ' : ' + n + ' mention(s)');
+    }
+    await v.page.screenshot({ path: process.env.SHOT || '/tmp/shot.png', fullPage: true });
+    await v.page.goto(`${BASE}/aide.html`); await v.page.waitForTimeout(500);
+    if (await v.page.locator('.app-note').count()) throw new Error('mention sur la page publique');
+  });
+
   await test('Saison : les totaux du Dashboard et du Profil ne comptent que l’année en cours', async () => {
     const d = sampleData(); const y = new Date().getFullYear();
     d.sessions = [

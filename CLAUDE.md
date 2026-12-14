@@ -118,6 +118,7 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   de la semaine sans séance récente), `devices`, `age`, `nutrition_later` (`nutritionLater` : défi d'eau au lieu des repas tant qu'aucun repas), `hydro_goal` ;
   + « Mes sports », poids du jour et course préparée (`saveCompetition`) ;
   **saison** = année civile : `getSeasonStats(saison)` (Dashboard « Saison 2026 », Profil) ne compte que l'année en cours par défaut, `'all'` = tout l'historique ; filtre de la page Sports : `getSeasonFilter` / `getSeasonRange` ;
+  **mention « à titre indicatif »** : `addAppNote` (app.js) ajoute `.app-note` en bas de `.page > .container` sur les pages de l'appli (pas la connexion ni les pages publiques) ;
   **sexe** (facultatif, `data.profile.sex` = 'f' / 'h' / rien, réglé dans Profil → Mon profil) : `TS.bmr(poids, taille, âge, sexe)` = métabolisme de base
   Mifflin-St Jeor (+5 sans sexe précisé ou homme, −161 femme), à utiliser partout au lieu de la formule écrite à la main ; `TS.cycleOptionShown()` :
   l'option « Cycle menstruel » (Forme, Profil) n'est pas proposée à un homme, sauf si elle était déjà activée (gardée pour pouvoir l'effacer) ;

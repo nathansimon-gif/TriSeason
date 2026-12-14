@@ -4879,8 +4879,19 @@ function initScrollLock() {
   syncScrollLock();
 }
 
+// Rappel en bas de chaque page de l'appli (pas sur la connexion ni les pages publiques).
+function addAppNote() {
+  const box = document.querySelector('.page > .container');
+  if (!box || !document.querySelector('.nav') || box.querySelector('.app-note')) return;
+  const p = document.createElement('p');
+  p.className = 'app-note';
+  p.textContent = 'Les chiffres et estimations d’ORKA sont donnés à titre indicatif. Ils ne remplacent pas l’avis d’un médecin, d’un nutritionniste ou d’un entraîneur.';
+  box.appendChild(p);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initScrollLock();
+  addAppNote();
   initPullToRefresh();
   let msg = null;
   try { msg = sessionStorage.getItem(PTR_MSG_KEY); sessionStorage.removeItem(PTR_MSG_KEY); } catch {}
