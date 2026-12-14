@@ -1003,3 +1003,5 @@ html.ms-open, html.ms-open body { overflow: hidden; }
 .wq-end .btn { justify-content: center; }
 .wq .ms__nav [hidden] { display: none; }
 .wq [data-wq-act="next"] { margin-left: auto; }
+
+.app-note { margin: 32px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-2); text-align: center; }
