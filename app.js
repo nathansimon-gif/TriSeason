@@ -1469,9 +1469,10 @@ function tssLevel(tss) {
 }
 
 // ── Season stats ──────────────────────────────────────────────────────────────
-function getSeasonStats() {
+// Totaux d'une saison = une année civile (comme la page Sports) : par défaut l'année en cours, 'all' = tout l'historique
+function getSeasonStats(season = String(new Date().getFullYear())) {
   const data = getData();
-  const sessions = data.sessions || [];
+  const sessions = (data.sessions || []).filter(s => season === 'all' || (s.date || '').slice(0, 4) === season);
   const stats = {
     nat:  { km: 0, h: 0, sessions: 0 },
     velo: { km: 0, h: 0, sessions: 0 },
