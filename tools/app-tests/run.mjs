@@ -482,6 +482,26 @@ async function main() {
     assert(rice.length >= 3 && /^Riz/.test(rice[0]), 'aliments « riz » : ' + JSON.stringify(rice));
   });
 
+  await test('Nutrition : description libre reliée à Ciqual (sodium), « cru » / « cuit », et sodium non donné s’il manque un aliment', async () => {
+    const v = await newUser();
+    await v.page.goto(`${BASE}/nutrition.html`); await v.page.waitForTimeout(700);
+    await v.page.evaluate(() => openMealModal());
+    const analyse = async txt => { await v.page.fill('#m_desc', txt); await v.page.dispatchEvent('#m_desc', 'input'); await v.page.waitForTimeout(150);
+      return { g: await v.page.inputValue('#m_glucides'), l: await v.page.inputValue('#m_lipides'), na: await v.page.inputValue('#m_sodium'), note: await v.page.textContent('#descAnalysis') }; };
+    const cuit = await analyse('riz 150g + poulet 120g');
+    const cru = await analyse('riz cru 80g');
+    const cuites = await analyse('pâtes cuites 200g');
+    const huile = await analyse('huile 10g');
+    const manque = await analyse('whey 30g + riz 100g');
+    assert(!v.errors.length, 'erreur JavaScript : ' + v.errors[0]);
+    await v.ctx.close();
+    assert(cuit.na === '79' && cuit.g === '42', `riz cuit + poulet : sodium ${cuit.na} (79 attendu), glucides ${cuit.g}`);
+    assert(cru.g === '62' && cru.na === '2' && /riz blanc cru|riz cru/.test(cru.note), `riz cru 80 g : glucides ${cru.g} (62), sodium ${cru.na} (2) · ${cru.note}`);
+    assert(cuites.g === '50' && cuites.na === '38', `pâtes cuites 200 g : glucides ${cuites.g} (50), sodium ${cuites.na} (38)`);
+    assert(huile.l === '10', `huile 10 g : lipides ${huile.l} (10)`);
+    assert(manque.na === '' && /sodium non calculé/.test(manque.note), `aliment sans sodium : champ « ${manque.na} » · ${manque.note}`);
+  });
+
   await test('Nutrition : sodium des produits (g ou sel), des ravitaillements et du jour', async () => {
     const v = await newUser();
     await v.ctx.route(/openfoodfacts\.org|workers\.dev\/off\//, r => {
