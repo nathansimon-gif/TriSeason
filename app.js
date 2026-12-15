@@ -1510,6 +1510,7 @@ const NUTRI_FACTORS = {
   carbs_day:  { label: 'Glucides le jour même',   unit: 'g',    short: 'glucides le jour même' },
   kcal_prev:  { label: 'Calories la veille',      unit: 'kcal', short: 'calories la veille' },
   hydration:  { label: 'Hydratation le jour même', unit: 'ml',  short: 'hydratation le jour même' },
+  sodium_day: { label: 'Sodium le jour même',     unit: 'mg',   short: 'sodium le jour même' },
   fuel_hour:  { label: 'Glucides pendant l’effort (par heure)', unit: 'g/h', short: 'glucides par heure pendant l’effort' },
 };
 const NUTRI_OUTCOMES = {
@@ -1569,12 +1570,12 @@ function getNutritionImpact(filters = {}) {
   const daily = {};
   meals.forEach(m => {
     if (!m.date) return;
-    const d = daily[m.date] || (daily[m.date] = { carbs: 0, kcal: 0, meals: 0 });
-    d.carbs += m.glucides || 0;
+    const d = daily[m.date] || (daily[m.date] = { carbs: 0, kcal: 0, sodium: 0, meals: 0 });
+    d.carbs += m.glucides || 0; d.sodium += m.sodium || 0;
     d.kcal  += m.kcal || ((m.glucides || 0) * 4 + (m.proteines || 0) * 4 + (m.lipides || 0) * 9);
     d.meals += 1;
   });
-  (nutri.fuel || []).forEach(f => { const d = daily[f.date]; if (!d) return; const t = fuelTotals(f); d.carbs += t.carbs; d.kcal += t.kcal; });
+  (nutri.fuel || []).forEach(f => { const d = daily[f.date]; if (!d) return; const t = fuelTotals(f); d.carbs += t.carbs; d.kcal += t.kcal; d.sodium += t.sodium; });
 
   let sessions = data.sessions || [];
   if (filters.from) sessions = sessions.filter(s => s.date >= filters.from);
@@ -1604,6 +1605,7 @@ function getNutritionImpact(filters = {}) {
         carbs_day:  day && day.carbs > 0 ? day.carbs : null,
         kcal_prev:  prev && prev.kcal > 0 ? Math.round(prev.kcal) : null,
         hydration:  hydration[s.date] > 0 ? hydration[s.date] : null,
+        sodium_day: day && day.sodium > 0 ? Math.round(day.sodium) : null,
         // Ravitaillements reliés à cette séance (séances d'au moins 30 min)
         fuel_hour:  (() => { const f = sessionFuelSummary(s, data); return f && f.perHour ? f.perHour : null; })(),
       },

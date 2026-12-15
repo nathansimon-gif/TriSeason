@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261214b"></script>
+  <script src="theme.js?v=20261215a"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261214b"></script>
+  <script src="auth-guard.js?v=20261215a"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261214b">
+  <link rel="stylesheet" href="style.css?v=20261215a">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -179,9 +179,13 @@
         <div class="nutri-kpi__val" style="color:var(--velo)" id="kpiLipides">—</div>
         <div class="nutri-kpi__label">Lipides (g)</div>
       </div>
-      <div class="nutri-kpi">
+      <div class="nutri-kpi" style="border-right:1px solid var(--border)">
         <div class="nutri-kpi__val" style="color:var(--accent2)" id="kpiHydro">—</div>
         <div class="nutri-kpi__label">Hydratation (ml)</div>
+      </div>
+      <div class="nutri-kpi">
+        <div class="nutri-kpi__val" id="kpiSodium">—</div>
+        <div class="nutri-kpi__label">Sodium (mg)</div>
       </div>
     </div>
     <div id="kpiFuelNote" style="font-size:12px;color:var(--text-2);margin-top:10px"></div>
@@ -520,7 +524,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261214b"></script>
+<script src="app.js?v=20261215a"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -698,8 +702,9 @@ function renderDayKPIs() {
   document.getElementById('kpiProtéines').textContent = totals.proteines || '—';
   document.getElementById('kpiLipides').textContent   = totals.lipides   || '—';
   document.getElementById('kpiHydro').textContent     = d.water || '—';
+  document.getElementById('kpiSodium').textContent    = d.sodium ? Math.round(d.sodium).toLocaleString('fr-FR') : '—';
   const naNote = document.getElementById('kpiSodiumNote');
-  if (naNote) naNote.textContent = d.sodium ? `Sodium : ${Math.round(d.sodium).toLocaleString('fr-FR')} mg (repas et ravitaillements notés, soit ${(d.sodium * 2.5 / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} g de sel).` : '';
+  if (naNote) naNote.textContent = d.sodium ? `Sodium des repas et ravitaillements notés, soit ${(d.sodium * 2.5 / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} g de sel.` : '';
   const fuelNote = document.getElementById('kpiFuelNote');
   if (fuelNote) fuelNote.textContent = d.fuel ? `Dont ravitaillements : ${Math.round(d.fuelCarbs)} g de glucides, ${Math.round(d.fuelKcal)} kcal` + (d.fuelMl ? `, ${d.fuelMl.toLocaleString('fr-FR')} ml d’eau` : '') + '.' : '';
 

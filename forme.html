@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261214b"></script>
+  <script src="theme.js?v=20261215a"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261214b"></script>
+  <script src="auth-guard.js?v=20261215a"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>ORKA — Forme & Prévisions</title>
-  <link rel="stylesheet" href="style.css?v=20261214b">
+  <link rel="stylesheet" href="style.css?v=20261215a">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .confidence-badge {
@@ -164,6 +164,7 @@
           <option value="carbs_day">Glucides le jour même</option>
           <option value="kcal_prev">Calories la veille</option>
           <option value="hydration">Hydratation le jour même</option>
+          <option value="sodium_day">Sodium le jour même</option>
           <option value="fuel_hour">Glucides pendant l’effort (par heure)</option>
         </select>
       </label>
@@ -326,7 +327,7 @@
   <a href="forme.html" class="mobile-nav__item active"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg></span>Forme</a>
 </nav>
 
-<script src="app.js?v=20261214b"></script>
+<script src="app.js?v=20261215a"></script>
 <script>
 let charts = {};
 Chart.defaults.animation = false;
@@ -1146,7 +1147,7 @@ function niJitter(id) {
 
 function niFmtFactor(f, v) {
   const unit = TS.NUTRI_FACTORS[f].unit;
-  return Math.round(v).toLocaleString('fr-FR') + (unit === 'ml' ? ' ml' : unit === 'kcal' ? ' kcal' : unit === 'g/h' ? ' g/h' : ' g');
+  return Math.round(v).toLocaleString('fr-FR') + (unit === 'ml' ? ' ml' : unit === 'mg' ? ' mg' : unit === 'kcal' ? ' kcal' : unit === 'g/h' ? ' g/h' : ' g');
 }
 
 function renderNutritionImpact() {
@@ -1170,6 +1171,7 @@ function renderNutritionImpact() {
         : 'garde <b>distance et durée</b> sur tes séances (il faut au moins 5 séances d’un sport pour connaître ton habitude ; en musculation : durée et effort ressenti)');
     const factorHint = f === 'hydration'
       ? 'note ton <b>hydratation</b> dans Nutrition les jours où tu t’entraînes'
+      : f === 'sodium_day' ? 'saisis tes <b>repas avec le sodium</b> (rempli tout seul avec la recherche d’aliments) dans Nutrition les jours où tu t’entraînes'
       : 'saisis tes <b>repas avec les glucides</b> dans Nutrition' + (f.endsWith('_prev') ? ', surtout la veille de tes séances' : ' les jours où tu t’entraînes');
     const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
     let intro;
