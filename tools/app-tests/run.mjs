@@ -466,6 +466,18 @@ async function main() {
     if (await v.page.locator('.app-note').count()) throw new Error('mention sur la page publique');
   });
 
+  await test('Impact sur tes séances : le sodium du jour (repas + ravitaillements) est un facteur', async () => {
+    const d = { profile: {}, sessions: [{ id: 'a', date: '2026-10-12', sport: 'run', duration: 1, distance: 10, sensation: 4 }, { id: 'b', date: '2026-10-13', sport: 'run', duration: 1, distance: 10, sensation: 3 }],
+      nutrition: { meals: [{ id: 'm1', date: '2026-10-12', sodium: 800 }, { id: 'm2', date: '2026-10-12', sodium: 400 }, { id: 'm3', date: '2026-10-13', glucides: 50 }],
+        fuel: [{ id: 'f1', date: '2026-10-12', type: 'boisson-iso', qty: 1, sodium: 300 }], hydration: {} } };
+    const v = await newUser({ data: d });
+    await v.page.goto(`${BASE}/forme.html`); await v.page.waitForTimeout(800);
+    const r = await v.page.evaluate(() => ({ p: TS.getNutritionImpact().points.map(x => x.factors.sodium_day), f: TS.NUTRI_FACTORS.sodium_day.label,
+      opt: !!document.querySelector('#niFactor option[value="sodium_day"]') }));
+    await v.ctx.close();
+    assert(r.p[0] === 1500 && r.p[1] === null && r.opt, 'sodium du jour : ' + JSON.stringify(r));
+  });
+
   await test('Saison : les totaux du Dashboard et du Profil ne comptent que l’année en cours', async () => {
     const d = sampleData(); const y = new Date().getFullYear();
     d.sessions = [
@@ -562,14 +574,14 @@ async function main() {
     const preset = await p.inputValue('#f_sodium');
     await p.fill('#f_qty', '2');
     await p.evaluate(() => saveFuelForm());
-    const r = await p.evaluate(() => ({ fuel: TS.getData().nutrition.fuel[0], day: TS.dayIntake(TS.localDateStr()).sodium, note: document.getElementById('kpiSodiumNote').textContent,
+    const r = await p.evaluate(() => ({ fuel: TS.getData().nutrition.fuel[0], day: TS.dayIntake(TS.localDateStr()).sodium, note: document.getElementById('kpiSodiumNote').textContent, kpi: document.getElementById('kpiSodium').textContent,
       row: document.getElementById('fuelList').textContent }));
     assert(!v.errors.length, v.errors[0]);
     await v.ctx.close();
     assert(na1 === '800' && na2 === '1100', 'sodium du repas : ' + na1 + ' puis ' + na2 + ' (200 g à 400 mg + 50 g à 600 mg/100 g)');
     assert(meal.sodium === 1100 && meal.products[0].na === 400 && meal.products[1].na === 600, 'repas enregistré : ' + JSON.stringify(meal));
     assert(preset === '606' && r.fuel.sodium === 606 && r.fuel.qty === 2, 'ravitaillement : ' + JSON.stringify(r.fuel) + ' préréglage ' + preset);
-    assert(r.day === 1100 + 1212 && /2\s?312 mg/.test(r.note) && /5,8 g de sel/.test(r.note) && /1\s?212 mg sodium/.test(r.row), 'total du jour : ' + r.day + ' / ' + r.note + ' / ' + r.row);
+    assert(r.day === 1100 + 1212 && /2\s?312/.test(r.kpi) && /5,8 g de sel/.test(r.note) && /5,8 g de sel/.test(r.note) && /1\s?212 mg sodium/.test(r.row), 'total du jour : ' + r.day + ' / ' + r.note + ' / ' + r.row);
   });
 
   await test('Nutrition : objectifs en g/kg (jour d’entraînement, jour de repos, sodium) et suivi du jour', async () => {
