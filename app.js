@@ -1739,19 +1739,20 @@ function dayIntake(day, data = getData()) {
   r.water = r.waterNoted + r.fuelMl;
   return r;
 }
-// Objectifs nutritionnels : protéines, glucides et lipides en g par kg de poids, au choix pour un jour
-// d'entraînement et pour un jour de repos (un jour de repos sans valeur reprend celle du jour d'entraînement) ;
-// sodium en mg par jour. Rangés dans data.nutrition.macroGoals = { train: {prot, carbs, fat}, rest: {…}, sodium }.
+// Objectifs nutritionnels : protéines, glucides et lipides en g par kg de poids, réglés pour un jour de repos ;
+// sodium en mg par jour. Rangés dans data.nutrition.macroGoals = { prot, carbs, fat, sodium }.
+// Les jours de sport, les glucides montent tout seuls : 1 g pour 4 kcal dépensées pendant les séances du jour.
+// (Ancien rangement { train: {…}, rest: {…}, sodium } : lu comme un jour de repos, rest avant train.)
 const MACRO_LIMITS = { prot: 4, carbs: 15, fat: 3, sodium: 10000 };
-function macroGoals(data = getData()) { return (data.nutrition || {}).macroGoals || null; }
+function macroGoals(data = getData()) {
+  const g = (data.nutrition || {}).macroGoals;
+  if (!g) return null;
+  return g.train || g.rest ? { ...(g.train || {}), ...(g.rest || {}), ...(g.sodium ? { sodium: g.sodium } : {}) } : g;
+}
 function saveMacroGoals(goals) {
   const clean = v => { const n = Number(String(v).replace(',', '.')); return v !== '' && v != null && isFinite(n) && n > 0 ? n : null; };
   const out = {};
-  ['train', 'rest'].forEach(t => {
-    const o = {};
-    ['prot', 'carbs', 'fat'].forEach(k => { const n = clean(((goals || {})[t] || {})[k]); if (n != null) o[k] = Math.min(n, MACRO_LIMITS[k]); });
-    if (Object.keys(o).length) out[t] = o;
-  });
+  ['prot', 'carbs', 'fat'].forEach(k => { const n = clean((goals || {})[k]); if (n != null) out[k] = Math.min(n, MACRO_LIMITS[k]); });
   const na = clean((goals || {}).sodium); if (na != null) out.sodium = Math.min(Math.round(na), MACRO_LIMITS.sodium);
   const data = getData();
   data.nutrition = data.nutrition || { meals: [], hydration: {}, fuel: [] };
@@ -1759,15 +1760,19 @@ function saveMacroGoals(goals) {
   saveData(data);
 }
 // Objectifs d'un jour en grammes (poids du jour : pesée du jour ou la plus récente avant) ; null sans objectif.
-// train = jour avec au moins une séance. Sans poids connu : seul le sodium est donné.
+// Glucides = objectif de repos + sportKcal / 4 (kcal des séances du jour, celles qui en ont ; extraCarbs = la part ajoutée).
+// Sans poids connu : seul le sodium est donné.
 function macroTargets(day, data = getData()) {
   const g = macroGoals(data);
   if (!g) return null;
-  const train = (data.sessions || []).some(s => s.date === day);
-  const per = train ? (g.train || {}) : { ...(g.train || {}), ...(g.rest || {}) };
+  const per = { prot: g.prot, carbs: g.carbs, fat: g.fat };
   const w = bodyWeightOn(day, data), kg = w ? w.value : null;
   const grams = k => (per[k] && kg ? Math.round(per[k] * kg) : null);
-  const r = { train, weight: kg, perKg: per, prot: grams('prot'), carbs: grams('carbs'), fat: grams('fat'), sodium: g.sodium || null };
+  const todays = (data.sessions || []).filter(s => s.date === day);
+  const sportKcal = Math.round(todays.reduce((a, s) => a + (s.kcal || 0), 0));
+  const base = grams('carbs'), extra = base ? Math.round(sportKcal / 4) : 0;
+  const r = { train: todays.length > 0, sportKcal, noKcal: todays.some(s => !s.kcal), weight: kg, perKg: Object.fromEntries(Object.entries(per).filter(([, v]) => v)),
+    prot: grams('prot'), carbs: base ? base + extra : null, extraCarbs: extra, fat: grams('fat'), sodium: g.sodium || null };
   return r.prot || r.carbs || r.fat || r.sodium ? r : null;
 }
 // Eau du jour (notée + boissons des ravitaillements), pour chaque jour qui en a

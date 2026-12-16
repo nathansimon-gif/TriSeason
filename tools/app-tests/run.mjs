@@ -584,27 +584,37 @@ async function main() {
     assert(r.day === 1100 + 1212 && /2\s?312/.test(r.kpi) && /5,8 g de sel/.test(r.note) && /5,8 g de sel/.test(r.note) && /1\s?212 mg sodium/.test(r.row), 'total du jour : ' + r.day + ' / ' + r.note + ' / ' + r.row);
   });
 
-  await test('Nutrition : objectifs en g/kg (jour d’entraînement, jour de repos, sodium) et suivi du jour', async () => {
+  await test('Nutrition : objectifs en g/kg pour un jour de repos, glucides en plus selon les kcal du sport, sodium', async () => {
     const data = sampleData();
-    data.sessions = [{ id: 'z1', date: day(-1), sport: 'run', duration: 1, distance: 10 }];
+    data.sessions = [{ id: 'z1', date: day(-1), sport: 'run', duration: 1, distance: 10, kcal: 700 }, { id: 'z2', date: day(-2), sport: 'velo', duration: 1, distance: 20 }];
     data.nutrition = { meals: [{ id: 'm1', date: day(0), type: 'déjeuner', time: '12:00', desc: 'x', glucides: 100, proteines: 56, lipides: 20, kcal: 700, sodium: 1500 }], hydration: {}, fuel: [] };
     const v = await newUser({ data, ctxOpts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
     const p = v.page;
     await p.goto(`${BASE}/nutrition.html`); await p.waitForTimeout(800);
     const empty = await p.evaluate(() => ({ t: TS.macroTargets(TS.localDateStr()), text: document.getElementById('macroGoalsBody').textContent }));
     await p.click('#macroGoalsCard >> text=Régler');
-    await p.fill('#mg_train_prot', '2'); await p.fill('#mg_train_carbs', '6'); await p.fill('#mg_train_fat', '1');
-    await p.fill('#mg_rest_prot', '1.6'); await p.fill('#mg_sodium', '3000');
+    await p.fill('#mg_prot', '1.6'); await p.fill('#mg_carbs', '6'); await p.fill('#mg_fat', '1'); await p.fill('#mg_sodium', '3000');
     await p.click('#macroGoalsModal >> text=Enregistrer');
-    const r = await p.evaluate((d) => ({ saved: TS.getData().nutrition.macroGoals, train: TS.macroTargets(d.t), rest: TS.macroTargets(d.r),
-      text: document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' '), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }), { t: day(-1), r: day(0) });
+    const r = await p.evaluate((d) => {
+      const out = { saved: TS.getData().nutrition.macroGoals, sport: TS.macroTargets(d.t), rest: TS.macroTargets(d.r), nokcal: TS.macroTargets(d.n),
+        text: document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' '), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      currentDay = d.t; renderMacroGoals(); out.sportText = document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' ');
+      currentDay = d.n; renderMacroGoals(); out.nokcalText = document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' ');
+      const old = TS.getData(); old.nutrition.macroGoals = { train: { prot: 2, carbs: 6, fat: 1 }, rest: { prot: 1.6 }, sodium: 3000 }; TS.saveData(old);
+      out.migrated = TS.macroGoals();
+      return out;
+    }, { t: day(-1), r: day(0), n: day(-2) });
     assert(!v.errors.length, v.errors[0]);
     await v.ctx.close();
     assert(empty.t === null && /Fixe tes objectifs/.test(empty.text), 'sans objectif : ' + JSON.stringify(empty));
-    assert(JSON.stringify(r.saved) === JSON.stringify({ train: { prot: 2, carbs: 6, fat: 1 }, rest: { prot: 1.6 }, sodium: 3000 }), 'enregistré : ' + JSON.stringify(r.saved));
-    assert(r.train.train && r.train.prot === 140 && r.train.carbs === 420 && r.train.fat === 70 && r.train.sodium === 3000, 'jour d’entraînement : ' + JSON.stringify(r.train));
-    assert(!r.rest.train && r.rest.prot === 112 && r.rest.carbs === 420 && r.rest.fat === 70, 'jour de repos (glucides et lipides repris) : ' + JSON.stringify(r.rest));
+    assert(JSON.stringify(r.saved) === JSON.stringify({ prot: 1.6, carbs: 6, fat: 1, sodium: 3000 }), 'enregistré : ' + JSON.stringify(r.saved));
+    assert(!r.rest.train && r.rest.sportKcal === 0 && r.rest.prot === 112 && r.rest.carbs === 420 && r.rest.fat === 70 && r.rest.sodium === 3000, 'jour de repos : ' + JSON.stringify(r.rest));
+    assert(r.sport.train && r.sport.sportKcal === 700 && r.sport.extraCarbs === 175 && r.sport.carbs === 595 && r.sport.prot === 112 && r.sport.fat === 70, 'jour de sport (700 kcal : +175 g) : ' + JSON.stringify(r.sport));
+    assert(r.nokcal.train && r.nokcal.noKcal && r.nokcal.carbs === 420, 'séance sans kcal : ' + JSON.stringify(r.nokcal));
     assert(/Jour de repos · poids 70 kg/.test(r.text) && /56 \/ 112 g/.test(r.text) && /100 \/ 420 g/.test(r.text) && /1\s?500 \/ 3\s?000 mg/.test(r.text), 'carte : ' + r.text);
+    assert(/700 kcal dépensées/.test(r.sportText) && /dont 175 g pour le sport/.test(r.sportText) && /595 g/.test(r.sportText), 'carte jour de sport : ' + r.sportText);
+    assert(/sans calories/.test(r.nokcalText), 'séance sans kcal, carte : ' + r.nokcalText);
+    assert(JSON.stringify(r.migrated) === JSON.stringify({ prot: 1.6, carbs: 6, fat: 1, sodium: 3000 }), 'ancien rangement lu comme un jour de repos : ' + JSON.stringify(r.migrated));
     assert(r.overflow <= 0, 'défilement horizontal : ' + r.overflow);
   });
 
