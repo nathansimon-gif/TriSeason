@@ -113,7 +113,7 @@
     .mg-row__top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
     .mg-row__top label { font-size:13px; font-weight:600; }
     .mg-row__val { font-size:15px; font-weight:600; }
-    .mg-row input[type=range] { width:100%; margin:8px 0 2px; accent-color: var(--accent); touch-action: pan-y; }
+    .mg-row input[type=range] { width:100%; margin:8px 0 2px; touch-action: pan-y; }
     .mg-row__day { font-size:12px; color:var(--text-2); min-height:16px; }
     .nutri-kpi { text-align:center; padding:12px; }
     .nutri-kpi__val { font-size:22px; font-weight:600; letter-spacing:-.02em; }
@@ -671,10 +671,10 @@ function renderMacroGoals() {
 }
 // Jauges des objectifs : valeur par kg à droite, total par jour (avec ton poids) dessous. 0 = pas suivi.
 const MG_ROWS = [
-  { k: 'prot', label: 'Protéines', unit: 'g', max: 3, step: 0.1 },
-  { k: 'carbs', label: 'Glucides', unit: 'g', max: 12, step: 0.1 },
-  { k: 'fat', label: 'Lipides', unit: 'g', max: 2.5, step: 0.1 },
-  { k: 'na', label: 'Sodium', unit: 'mg', max: 100, step: 1 },
+  { k: 'prot', label: 'Protéines', unit: 'g', max: 3, step: 0.1, color: 'var(--nat)' },
+  { k: 'carbs', label: 'Glucides', unit: 'g', max: 12, step: 0.1, color: 'var(--run)' },
+  { k: 'fat', label: 'Lipides', unit: 'g', max: 2.5, step: 0.1, color: 'var(--velo)' },
+  { k: 'na', label: 'Sodium', unit: 'mg', max: 100, step: 1, color: 'var(--accent)' },
 ];
 let mgWeight = null;
 function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { maximumFractionDigits: unit === 'mg' ? 0 : 1 }); }
@@ -695,8 +695,8 @@ function openMacroGoals() {
   const start = { prot: g.prot, carbs: g.carbs, fat: g.fat, na: g.na || (g.sodium && mgWeight ? Math.round(g.sodium / mgWeight) : 0) };   // ancien sodium par jour : converti avec ton poids
   document.getElementById('mgSliders').innerHTML = MG_ROWS.map(r => {
     const val = start[r.k] || 0, max = Math.max(r.max, Math.ceil(val));
-    return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val"></span></div>
-      <input type="range" id="mg_${r.k}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
+    return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val" style="color:${r.color}"></span></div>
+      <input type="range" id="mg_${r.k}" style="accent-color:${r.color}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
   }).join('');
   MG_ROWS.forEach(r => mgUpdate(r.k));
   document.getElementById('macroGoalsModal').classList.add('open');
