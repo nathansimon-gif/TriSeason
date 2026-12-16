@@ -113,7 +113,12 @@
     .mg-row__top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
     .mg-row__top label { font-size:13px; font-weight:600; }
     .mg-row__val { font-size:15px; font-weight:600; }
-    .mg-row input[type=range] { width:100%; margin:8px 0 2px; touch-action: pan-y; }
+    .mg-row input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:22px; margin:4px 0 0; background:transparent; touch-action: pan-y; cursor:pointer; }
+    .mg-row input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right, var(--c) var(--p,0%), var(--border) var(--p,0%)); }
+    .mg-row input[type=range]::-moz-range-track { height:6px; border-radius:3px; background:var(--border); }
+    .mg-row input[type=range]::-moz-range-progress { height:6px; border-radius:3px; background:var(--c); }
+    .mg-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:20px; height:20px; margin-top:-7px; border:0; border-radius:50%; background:var(--c); }
+    .mg-row input[type=range]::-moz-range-thumb { width:20px; height:20px; border:0; border-radius:50%; background:var(--c); }
     .mg-row__day { font-size:12px; color:var(--text-2); min-height:16px; }
     .nutri-kpi { text-align:center; padding:12px; }
     .nutri-kpi__val { font-size:22px; font-weight:600; letter-spacing:-.02em; }
@@ -680,6 +685,8 @@ let mgWeight = null;
 function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { maximumFractionDigits: unit === 'mg' ? 0 : 1 }); }
 function mgUpdate(k) {
   const r = MG_ROWS.find(x => x.k === k), v = parseFloat(document.getElementById('mg_' + k).value) || 0;
+  const inp = document.getElementById('mg_' + k);
+  inp.style.setProperty('--p', (v / (parseFloat(inp.max) || 1) * 100) + '%');
   document.getElementById('mg_' + k + '_val').textContent = v ? mgFmt(v, r.unit) + ' ' + r.unit + '/kg' : 'Pas suivi';
   let day = '';
   if (v && mgWeight) {
@@ -696,7 +703,7 @@ function openMacroGoals() {
   document.getElementById('mgSliders').innerHTML = MG_ROWS.map(r => {
     const val = start[r.k] || 0, max = Math.max(r.max, Math.ceil(val));
     return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val" style="color:${r.color}"></span></div>
-      <input type="range" id="mg_${r.k}" style="accent-color:${r.color}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
+      <input type="range" id="mg_${r.k}" style="--c:${r.color}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
   }).join('');
   MG_ROWS.forEach(r => mgUpdate(r.k));
   document.getElementById('macroGoalsModal').classList.add('open');
