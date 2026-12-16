@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261216a"></script>
+  <script src="theme.js?v=20261216b"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261216a"></script>
+  <script src="auth-guard.js?v=20261216b"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261216a">
+  <link rel="stylesheet" href="style.css?v=20261216b">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -109,6 +109,12 @@
       cursor:pointer; transition:all .15s;
     }
     .tag-btn:hover, .tag-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .mg-row { margin-top: 14px; }
+    .mg-row__top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .mg-row__top label { font-size:13px; font-weight:600; }
+    .mg-row__val { font-size:15px; font-weight:600; }
+    .mg-row input[type=range] { width:100%; margin:8px 0 2px; accent-color: var(--accent); touch-action: pan-y; }
+    .mg-row__day { font-size:12px; color:var(--text-2); min-height:16px; }
     .nutri-kpi { text-align:center; padding:12px; }
     .nutri-kpi__val { font-size:22px; font-weight:600; letter-spacing:-.02em; }
     .nutri-kpi__label { font-size:10px; color:var(--text-2); text-transform:uppercase; letter-spacing:.07em; margin-top:3px; }
@@ -424,14 +430,8 @@
       <button class="modal__close" onclick="closeMacroGoals()">×</button>
     </div>
     <div class="stack">
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5">En grammes par kilo de poids, pour <b>un jour de repos</b>. Les jours de sport, tes glucides montent tout seuls : 1 g de plus pour 4 kcal dépensées pendant tes séances. Laisse vide ce que tu ne veux pas suivre. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label" for="mg_prot">Protéines</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_prot" placeholder="g/kg"></div>
-        <div class="form-group"><label class="form-label" for="mg_carbs">Glucides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_carbs" placeholder="g/kg"></div>
-        <div class="form-group"><label class="form-label" for="mg_fat">Lipides</label><input class="form-input" type="number" min="0" step="0.1" inputmode="decimal" id="mg_fat" placeholder="g/kg"></div>
-      </div>
-      <div class="form-group"><label class="form-label" for="mg_sodium">Sodium par jour <span style="font-weight:400;color:var(--text-3)">(mg, tous les jours)</span></label>
-        <input class="form-input" type="number" min="0" step="50" inputmode="numeric" id="mg_sodium" placeholder="mg" style="width:130px"></div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
+      <div id="mgSliders"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn btn--ghost" onclick="closeMacroGoals()">Annuler</button>
         <button class="btn btn--primary" onclick="saveMacroGoalsForm()">Enregistrer</button>
@@ -517,7 +517,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261216a"></script>
+<script src="app.js?v=20261216b"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -669,16 +669,42 @@ function renderMacroGoals() {
   const noKcal = t.train && t.noKcal ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Une séance sans calories n’ajoute rien aux glucides : note ses kcal dans la séance.</div>' : '';
   body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.sportKcal ? 'Jour de sport · ' + t.sportKcal.toLocaleString('fr-FR') + ' kcal dépensées' : t.train ? 'Jour de sport' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}</div>${rows}${noWeight}${noKcal}`;
 }
+// Jauges des objectifs : valeur par kg à droite, total par jour (avec ton poids) dessous. 0 = pas suivi.
+const MG_ROWS = [
+  { k: 'prot', label: 'Protéines', unit: 'g', max: 3, step: 0.1 },
+  { k: 'carbs', label: 'Glucides', unit: 'g', max: 12, step: 0.1 },
+  { k: 'fat', label: 'Lipides', unit: 'g', max: 2.5, step: 0.1 },
+  { k: 'na', label: 'Sodium', unit: 'mg', max: 100, step: 1 },
+];
+let mgWeight = null;
+function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { maximumFractionDigits: unit === 'mg' ? 0 : 1 }); }
+function mgUpdate(k) {
+  const r = MG_ROWS.find(x => x.k === k), v = parseFloat(document.getElementById('mg_' + k).value) || 0;
+  document.getElementById('mg_' + k + '_val').textContent = v ? mgFmt(v, r.unit) + ' ' + r.unit + '/kg' : 'Pas suivi';
+  let day = '';
+  if (v && mgWeight) {
+    const tot = Math.round(v * mgWeight);
+    day = '= ' + tot.toLocaleString('fr-FR') + ' ' + r.unit + ' par jour pour ' + String(mgWeight).replace('.', ',') + ' kg'
+      + (k === 'na' ? ' (' + (tot * 2.5 / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' g de sel)' : '');
+  } else if (v) day = 'Ajoute ton poids dans ton profil pour voir le total par jour.';
+  document.getElementById('mg_' + k + '_day').textContent = day;
+}
 function openMacroGoals() {
   const g = TS.macroGoals() || {};
-  ['prot', 'carbs', 'fat'].forEach(m => { document.getElementById('mg_' + m).value = g[m] || ''; });
-  document.getElementById('mg_sodium').value = g.sodium || '';
+  const w = TS.bodyWeightOn(currentDay); mgWeight = w ? w.value : null;
+  const start = { prot: g.prot, carbs: g.carbs, fat: g.fat, na: g.na || (g.sodium && mgWeight ? Math.round(g.sodium / mgWeight) : 0) };   // ancien sodium par jour : converti avec ton poids
+  document.getElementById('mgSliders').innerHTML = MG_ROWS.map(r => {
+    const val = start[r.k] || 0, max = Math.max(r.max, Math.ceil(val));
+    return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val"></span></div>
+      <input type="range" id="mg_${r.k}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
+  }).join('');
+  MG_ROWS.forEach(r => mgUpdate(r.k));
   document.getElementById('macroGoalsModal').classList.add('open');
 }
 function closeMacroGoals() { document.getElementById('macroGoalsModal').classList.remove('open'); }
 function saveMacroGoalsForm() {
-  const v = id => document.getElementById(id).value;
-  const goals = { sodium: v('mg_sodium'), prot: v('mg_prot'), carbs: v('mg_carbs'), fat: v('mg_fat') };
+  const goals = {};
+  MG_ROWS.forEach(r => { goals[r.k] = document.getElementById('mg_' + r.k).value; });
   TS.saveMacroGoals(goals);
   closeMacroGoals();
   renderMacroGoals();
