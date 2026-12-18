@@ -454,6 +454,30 @@ async function main() {
     return 'recherche, code-barres et enregistrement';
   });
 
+  await test('Nutrition : baisser un objectif remonte les deux autres (mêmes kcal) ; une fenêtre rouverte repart en haut', async () => {
+    const v = await newUser({ data: sampleData(), ctxOpts: { viewport: { width: 390, height: 600 }, isMobile: true, hasTouch: true } });
+    const p = v.page;
+    await p.goto(`${BASE}/nutrition.html`); await p.waitForTimeout(800);
+    await p.click('#macroGoalsCard >> text=Régler');
+    const slide = (k, val) => p.evaluate(([k, val]) => { const el = document.getElementById('mg_' + k); el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); }, [k, val]);
+    const vals = () => p.evaluate(() => ['prot', 'carbs', 'fat', 'na'].map(k => parseFloat(document.getElementById('mg_' + k).value)));
+    const kcal = a => a[0] * 4 + a[1] * 4 + a[2] * 9;
+    await slide('prot', 2); await slide('carbs', 6); await slide('fat', 1);
+    const before = await vals();
+    await slide('prot', 1.5);
+    const after = await vals();
+    if (Math.abs(kcal(after) - kcal(before)) > 1.5 || !(after[1] > 6 && after[2] > 1)) throw new Error('pas rééquilibré : ' + before + ' → ' + after);
+    await slide('fat', 0);
+    const off = await vals();
+    if (off[0] !== after[0] || off[1] !== after[1]) throw new Error('lipides « pas suivi » ne doivent rien changer : ' + after + ' → ' + off);
+    // fenêtre rouverte : en haut
+    await p.evaluate(() => { document.querySelector('#macroGoalsModal .modal').scrollTop = 300; });
+    await p.click('#macroGoalsModal >> text=Annuler'); await p.waitForTimeout(300);
+    await p.click('#macroGoalsCard >> text=Régler'); await p.waitForTimeout(300);
+    const top = await p.evaluate(() => document.querySelector('#macroGoalsModal .modal').scrollTop);
+    if (top !== 0) throw new Error('fenêtre rouverte à ' + top);
+  });
+
   await test('Mention « à titre indicatif » en bas des pages de l’appli (pas sur l’aide publique)', async () => {
     const v = await newUser({ data: sampleData() });
     for (const p of ['index', 'forme', 'nutrition', 'profile']) {
