@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261216b"></script>
+  <script src="theme.js?v=20261218"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261216b"></script>
+  <script src="auth-guard.js?v=20261218"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261216b">
+  <link rel="stylesheet" href="style.css?v=20261218">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -256,14 +256,13 @@
         </div>
       </div>
 
-      <!-- Ravitaillement course/entraînement -->
-      <div class="card">
-        <div class="card__title">
-          Ravitaillement entraînement / course
-          <span class="tip-icon" data-tip="Gels, barres et boissons pris pendant l'effort. Utile pour préparer ce que tu prendras en course.">?</span>
+      <!-- Objectifs du jour : protéines, glucides, lipides en g/kg, sodium -->
+      <div class="card" id="macroGoalsCard">
+        <div class="card__title" style="display:flex;align-items:center;gap:8px">Objectifs du jour
+          <span class="tip-icon" data-tip="Tes objectifs en grammes par kilo de poids : le total du jour est calculé avec ton poids (Profil). Réglés pour un jour de repos : les jours de sport, les glucides montent de 1 g pour 4 kcal dépensées pendant tes séances (kcal de ta montre ou de Strava). Les repas et ravitaillements notés sont comptés.">?</span>
+          <button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" onclick="openMacroGoals()">Régler</button>
         </div>
-        <div id="fuelList" class="stack" style="margin-bottom:10px"></div>
-        <button class="btn btn--ghost btn--sm" onclick="openFuelModal()" style="width:100%">+ Ajouter un ravitaillement</button>
+        <div id="macroGoalsBody"></div>
       </div>
     </div>
   </div>
@@ -290,13 +289,14 @@
     </div>
   </div>
 
-  <!-- Objectifs du jour : protéines, glucides, lipides en g/kg, sodium -->
-  <div class="card" style="margin-bottom:12px" id="macroGoalsCard">
-    <div class="card__title" style="display:flex;align-items:center;gap:8px">Objectifs du jour
-      <span class="tip-icon" data-tip="Tes objectifs en grammes par kilo de poids : le total du jour est calculé avec ton poids (Profil). Réglés pour un jour de repos : les jours de sport, les glucides montent de 1 g pour 4 kcal dépensées pendant tes séances (kcal de ta montre ou de Strava). Les repas et ravitaillements notés sont comptés.">?</span>
-      <button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" onclick="openMacroGoals()">Régler</button>
+  <!-- Ravitaillement course/entraînement -->
+  <div class="card" style="margin-bottom:12px">
+    <div class="card__title">
+      Ravitaillement entraînement / course
+      <span class="tip-icon" data-tip="Gels, barres et boissons pris pendant l'effort. Utile pour préparer ce que tu prendras en course.">?</span>
     </div>
-    <div id="macroGoalsBody"></div>
+    <div id="fuelList" class="stack" style="margin-bottom:10px"></div>
+    <button class="btn btn--ghost btn--sm" onclick="openFuelModal()" style="width:100%">+ Ajouter un ravitaillement</button>
   </div>
 
   <!-- Besoins énergétiques -->
@@ -435,7 +435,7 @@
       <button class="modal__close" onclick="closeMacroGoals()">×</button>
     </div>
     <div class="stack">
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Si tu baisses protéines, glucides ou lipides, les deux autres montent pour garder les mêmes calories. Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
       <div id="mgSliders"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn btn--ghost" onclick="closeMacroGoals()">Annuler</button>
@@ -522,7 +522,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261216b"></script>
+<script src="app.js?v=20261218"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -683,9 +683,10 @@ const MG_ROWS = [
 ];
 let mgWeight = null;
 function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { maximumFractionDigits: unit === 'mg' ? 0 : 1 }); }
-function mgUpdate(k) {
-  const r = MG_ROWS.find(x => x.k === k), v = parseFloat(document.getElementById('mg_' + k).value) || 0;
-  const inp = document.getElementById('mg_' + k);
+const MG_KCAL = { prot: 4, carbs: 4, fat: 9 };   // kcal par gramme
+let mgPrev = {};
+function mgShow(k) {
+  const r = MG_ROWS.find(x => x.k === k), inp = document.getElementById('mg_' + k), v = parseFloat(inp.value) || 0;
   inp.style.setProperty('--p', (v / (parseFloat(inp.max) || 1) * 100) + '%');
   document.getElementById('mg_' + k + '_val').textContent = v ? mgFmt(v, r.unit) + ' ' + r.unit + '/kg' : 'Pas suivi';
   let day = '';
@@ -696,6 +697,21 @@ function mgUpdate(k) {
   } else if (v) day = 'Ajoute ton poids dans ton profil pour voir le total par jour.';
   document.getElementById('mg_' + k + '_day').textContent = day;
 }
+// Quand tu baisses protéines, glucides ou lipides (les trois suivis), les deux autres montent
+// pour garder le même total de calories, en gardant leurs proportions.
+function mgUpdate(k) {
+  const v = parseFloat(document.getElementById('mg_' + k).value) || 0, prev = mgPrev[k] || 0, others = ['prot', 'carbs', 'fat'].filter(x => x !== k);
+  if (MG_KCAL[k] && v > 0 && v < prev && others.every(o => mgPrev[o] > 0)) {
+    const freed = (prev - v) * MG_KCAL[k], base = others.reduce((t, o) => t + mgPrev[o] * MG_KCAL[o], 0);
+    others.forEach(o => {
+      const el = document.getElementById('mg_' + o), r = MG_ROWS.find(x => x.k === o);
+      el.value = (Math.round((mgPrev[o] + freed * (mgPrev[o] * MG_KCAL[o] / base) / MG_KCAL[o]) / r.step) * r.step).toFixed(1);   // le curseur garde son maximum
+      mgShow(o);
+    });
+  }
+  MG_ROWS.forEach(r => { mgPrev[r.k] = parseFloat(document.getElementById('mg_' + r.k).value) || 0; });
+  mgShow(k);
+}
 function openMacroGoals() {
   const g = TS.macroGoals() || {};
   const w = TS.bodyWeightOn(currentDay); mgWeight = w ? w.value : null;
@@ -705,7 +721,8 @@ function openMacroGoals() {
     return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val" style="color:${r.color}"></span></div>
       <input type="range" id="mg_${r.k}" style="--c:${r.color}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div></div>`;
   }).join('');
-  MG_ROWS.forEach(r => mgUpdate(r.k));
+  mgPrev = {};
+  MG_ROWS.forEach(r => { mgPrev[r.k] = parseFloat(document.getElementById('mg_' + r.k).value) || 0; mgShow(r.k); });
   document.getElementById('macroGoalsModal').classList.add('open');
 }
 function closeMacroGoals() { document.getElementById('macroGoalsModal').classList.remove('open'); }

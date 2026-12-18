@@ -4879,9 +4879,14 @@ function syncScrollLock() {
 }
 function initScrollLock() {
   const isOverlay = n => n.nodeType === 1 && (n.classList.contains('modal-overlay') || n.id === 'consentGate');
+  // Une fenêtre qui s'ouvre commence toujours tout en haut (sinon elle garde la position de la fois d'avant)
+  const toTop = o => { o.scrollTop = 0; o.querySelectorAll('.modal').forEach(m => { m.scrollTop = 0; }); };
   new MutationObserver(muts => {
+    muts.forEach(m => {
+      if (m.type === 'attributes' && m.target.classList && m.target.classList.contains('modal-overlay') && m.target.classList.contains('open') && !/\bopen\b/.test(m.oldValue || '')) toTop(m.target);
+    });
     if (muts.some(m => isOverlay(m.target) || [...m.addedNodes].some(isOverlay) || [...m.removedNodes].some(isOverlay))) syncScrollLock();
-  }).observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+  }).observe(document.body, { attributes: true, attributeOldValue: true, attributeFilter: ['class'], childList: true, subtree: true });
   // Pages plein écran : html.ms-open
   new MutationObserver(syncScrollLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   syncScrollLock();
