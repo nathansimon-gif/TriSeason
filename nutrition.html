@@ -435,7 +435,7 @@
       <button class="modal__close" onclick="closeMacroGoals()">×</button>
     </div>
     <div class="stack">
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Si tu baisses protéines, glucides ou lipides, les deux autres montent pour garder les mêmes calories. Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Si tu changes protéines, glucides ou lipides, les deux autres bougent en sens inverse pour garder les mêmes calories. Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
       <div id="mgSliders"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn btn--ghost" onclick="closeMacroGoals()">Annuler</button>
@@ -697,19 +697,22 @@ function mgShow(k) {
   } else if (v) day = 'Ajoute ton poids dans ton profil pour voir le total par jour.';
   document.getElementById('mg_' + k + '_day').textContent = day;
 }
-// Quand tu baisses protéines, glucides ou lipides (les trois suivis), les deux autres montent
-// pour garder le même total de calories, en gardant leurs proportions.
+// Quand tu bouges protéines, glucides ou lipides (les trois suivis), les deux autres bougent
+// en sens inverse pour garder le même total de calories, en gardant leurs proportions.
+// mgPrev garde les valeurs exactes : un petit cran ne change pas le curseur d'un pas entier,
+// mais la différence s'accumule au lieu d'être perdue par l'arrondi.
 function mgUpdate(k) {
   const v = parseFloat(document.getElementById('mg_' + k).value) || 0, prev = mgPrev[k] || 0, others = ['prot', 'carbs', 'fat'].filter(x => x !== k);
-  if (MG_KCAL[k] && v > 0 && v < prev && others.every(o => mgPrev[o] > 0)) {
-    const freed = (prev - v) * MG_KCAL[k], base = others.reduce((t, o) => t + mgPrev[o] * MG_KCAL[o], 0);
+  if (MG_KCAL[k] && v > 0 && prev > 0 && v !== prev && others.every(o => mgPrev[o] > 0)) {
+    const delta = (v - prev) * MG_KCAL[k], base = others.reduce((t, o) => t + mgPrev[o] * MG_KCAL[o], 0);
     others.forEach(o => {
-      const el = document.getElementById('mg_' + o), r = MG_ROWS.find(x => x.k === o);
-      el.value = (Math.round((mgPrev[o] + freed * (mgPrev[o] * MG_KCAL[o] / base) / MG_KCAL[o]) / r.step) * r.step).toFixed(1);   // le curseur garde son maximum
+      const r = MG_ROWS.find(x => x.k === o);
+      mgPrev[o] = Math.max(r.step, mgPrev[o] * (base - delta) / base);   // jamais à zéro : « pas suivi » reste un choix
+      document.getElementById('mg_' + o).value = mgPrev[o];   // le curseur garde son pas et son maximum
       mgShow(o);
     });
   }
-  MG_ROWS.forEach(r => { mgPrev[r.k] = parseFloat(document.getElementById('mg_' + r.k).value) || 0; });
+  mgPrev[k] = v;
   mgShow(k);
 }
 function openMacroGoals() {
