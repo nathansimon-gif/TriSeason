@@ -454,7 +454,7 @@ async function main() {
     return 'recherche, code-barres et enregistrement';
   });
 
-  await test('Nutrition : baisser un objectif remonte les deux autres (mêmes kcal) ; une fenêtre rouverte repart en haut', async () => {
+  await test('Nutrition : bouger un objectif fait bouger les deux autres en sens inverse (mêmes kcal) ; une fenêtre rouverte repart en haut', async () => {
     const v = await newUser({ data: sampleData(), ctxOpts: { viewport: { width: 390, height: 600 }, isMobile: true, hasTouch: true } });
     const p = v.page;
     await p.goto(`${BASE}/nutrition.html`); await p.waitForTimeout(800);
@@ -464,12 +464,19 @@ async function main() {
     const kcal = a => a[0] * 4 + a[1] * 4 + a[2] * 9;
     await slide('prot', 2); await slide('carbs', 6); await slide('fat', 1);
     const before = await vals();
-    await slide('prot', 1.5);
+    // petits crans l'un après l'autre, comme au doigt : la différence doit s'accumuler
+    for (const x of [1.9, 1.8, 1.7, 1.6, 1.5]) await slide('prot', x);
     const after = await vals();
     if (Math.abs(kcal(after) - kcal(before)) > 1.5 || !(after[1] > 6 && after[2] > 1)) throw new Error('pas rééquilibré : ' + before + ' → ' + after);
+    // en montant, les deux autres baissent
+    await slide('prot', 2.5);
+    const up = await vals();
+    if (!(up[1] < after[1] && up[2] < after[2]) || Math.abs(kcal(up) - kcal(before)) > 2) throw new Error('pas rééquilibré en montant : ' + after + ' → ' + up);
+    await slide('prot', 1.5);
+    const after2 = await vals();
     await slide('fat', 0);
     const off = await vals();
-    if (off[0] !== after[0] || off[1] !== after[1]) throw new Error('lipides « pas suivi » ne doivent rien changer : ' + after + ' → ' + off);
+    if (off[0] !== after2[0] || off[1] !== after2[1]) throw new Error('lipides « pas suivi » ne doivent rien changer : ' + after2 + ' → ' + off);
     // fenêtre rouverte : en haut
     await p.evaluate(() => { document.querySelector('#macroGoalsModal .modal').scrollTop = 300; });
     await p.click('#macroGoalsModal >> text=Annuler'); await p.waitForTimeout(300);
