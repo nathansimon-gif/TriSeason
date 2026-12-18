@@ -1,11 +1,11 @@
 // ORKA — Service Worker
-const CACHE = 'triseason-v29';   // préfixe « triseason » gardé (nom interne)
+const CACHE = 'triseason-v30';   // préfixe « triseason » gardé (nom interne)
 // Adresses relatives au service worker : le site est servi dans un sous-dossier
 // (nathansimon-gif.github.io/TriSeason/), un « / » au début viserait la racine.
 const ASSETS = [
   './', './index.html', './sport.html', './sessions.html',
   './competitions.html', './nutrition.html', './records.html',
-  './profile.html', './forme.html', './login.html', './aide.html',
+  './profile.html', './forme.html', './login.html', './aide.html', './pro.html',
   './app.js', './theme.js', './style.css', './fit-parser.js', './import.js', './auth-guard.js',
   './vendor/chart.umd.min.js', './manifest.json',
 ];

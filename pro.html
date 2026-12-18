@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script src="theme.js?v=20261219"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
+  <script src="auth-guard.js?v=20261219"></script>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0d1016">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ORKA">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>ORKA — Espace pro</title>
+  <link rel="stylesheet" href="style.css?v=20261219">
+  <script src="vendor/chart.umd.min.js"></script>
+  <style>
+    .pro-client { display:block; width:100%; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:14px 16px; color:inherit; font:inherit; cursor:pointer; }
+    .pro-client:hover { border-color:var(--border2); }
+    .pro-client__top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+    .pro-client__name { font-size:16px; font-weight:600; }
+    .pro-client__meta { font-size:12px; color:var(--text-2); margin-top:6px; line-height:1.6; }
+    .pro-alert { color:var(--run); font-weight:600; }
+    .pro-code { font-size:26px; font-weight:600; letter-spacing:.14em; font-family:'IBM Plex Mono', monospace; }
+    .pro-tabs { display:flex; gap:6px; margin:14px 0; flex-wrap:wrap; }
+    .pro-tabs .btn.active, .pro-tabs .btn.active:hover { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+    .pro-row { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); font-size:13px; align-items:baseline; }
+    .pro-row:last-child { border-bottom:0; }
+    .pro-row small { color:var(--text-2); }
+    .pro-tiles { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+    .pro-tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px; }
+    .pro-tile b { display:block; font-size:20px; font-weight:600; letter-spacing:-.02em; }
+    .pro-tile span { font-size:12px; color:var(--text-2); }
+    .pro-note { font-size:12px; color:var(--text-2); line-height:1.5; }
+  </style>
+</head>
+<body>
+<nav class="nav">
+  <div class="nav__logo"><span class="nav__logo-icon" aria-hidden="true"><i></i></span> ORKA</div>
+    <div class="nav__links" id="navLinks">
+    <a href="index.html"        class="nav__link ">Mon espace</a>
+    <a href="sport.html"        class="nav__link ">Sports</a>
+    <a href="sessions.html"     class="nav__link ">Séances</a>
+    <a href="competitions.html" class="nav__link ">Compétitions</a>
+    <a href="nutrition.html"    class="nav__link ">Nutrition</a>
+    <a href="records.html"      class="nav__link">Records</a>
+    <a href="forme.html"        class="nav__link">Forme</a>
+    <a href="profile.html"      class="nav__link nav__link--menu">Profil</a>
+    <a href="aide.html?depuis=pro.html" class="nav__link">Aide</a>
+  </div>
+  <div class="nav__actions">
+    <a href="profile.html" class="btn btn--ghost btn--sm btn--icon nav__profile" title="Mon profil" aria-label="Mon profil"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
+    <button class="nav__menu-btn" onclick="toggleMenu()" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+</nav>
+
+<div class="page"><div class="container">
+
+  <div id="proGate" class="card" hidden>
+    <div class="card__title">Espace pro</div>
+    <p class="pro-note">Cet espace est réservé aux comptes professionnels activés. <a href="index.html" style="color:var(--accent)">Retour à mon espace</a></p>
+  </div>
+
+  <div id="proMain" hidden>
+    <!-- Liste des clients -->
+    <div id="proList">
+      <div class="page-header" style="margin-bottom:16px">
+        <h1>Espace pro</h1>
+        <p>Les personnes qui partagent leurs données avec toi, en lecture seule</p>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="card__title">Ton code <span class="tip-icon" data-tip="Donne ce code à tes clients : ils le saisissent dans Profil → Paramètres et choisissent ce qu'ils partagent avec toi. Tu peux le changer à tout moment : les clients déjà liés restent liés.">?</span></div>
+        <div id="proCode" class="pro-code" style="margin:6px 0 10px">…</div>
+        <button type="button" class="btn btn--ghost btn--sm" id="proNewCode">Créer un nouveau code</button>
+      </div>
+      <div class="card__title" style="margin:18px 2px 10px">Tes clients</div>
+      <div id="proClients" class="stack"><div class="pro-note">Chargement…</div></div>
+      <p class="pro-note" style="margin-top:14px">Tu vois seulement ce que chaque client a choisi de partager (jamais ses blessures, son cycle ni ses notes). Ces données ne sont pas gardées sur ton appareil. Le client peut arrêter le partage à tout moment ; tu peux aussi retirer un client de ta liste, ce qui coupe ton accès.</p>
+    </div>
+
+    <!-- Fiche d'un client -->
+    <div id="proClient" hidden>
+      <p style="margin:0 0 12px"><a href="#" id="proBack" style="color:var(--accent);font-size:13px">← Mes clients</a></p>
+      <div class="page-header" style="margin-bottom:6px"><h1 id="pcName"></h1><p id="pcSub"></p></div>
+      <div class="pro-tabs" id="pcTabs" role="tablist"></div>
+      <div id="pcBody"></div>
+    </div>
+  </div>
+
+</div></div>
+
+<script src="app.js?v=20261219"></script>
+<script>
+function toggleMenu() { document.getElementById('navLinks').classList.toggle('open'); }
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtDur = h => { const t = Math.round((h || 0) * 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return Math.floor(t / 3600) + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); };
+const num = (n, d = 0) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d });
+const dayShort = d => TS.parseLocalDate(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const daysAgo = d => Math.round((TS.parseLocalDate(TS.localDateStr(new Date())) - TS.parseLocalDate(d)) / 864e5);
+const agoText = n => n <= 0 ? 'aujourd’hui' : n === 1 ? 'hier' : 'il y a ' + n + ' jours';
+const dayStr = n => { const d = new Date(); d.setDate(d.getDate() - n); return TS.localDateStr(d); };
+const sportName = k => ((TS.SPORTS[k] || {}).label || k || 'Séance');
+const sportDot = k => '<span class="sport-dot sport-dot--' + esc(k) + '"></span> ';
+let ME = null, CLIENTS = [], chart = null;
+
+function db() { return firebase.firestore(); }
+function parse(doc) { try { return doc && doc.exists ? JSON.parse(doc.data().json) : null; } catch { return null; } }
+
+// Ce que le client partage : liens, copies réduites. Les lectures refusées (lien retiré) donnent « ne partage plus ».
+async function loadClient(cid) {
+  const c = { id: cid, ok: false, cats: {}, profile: {}, sessions: [], nutrition: { meals: [], fuel: [], hydration: {} }, at: 0 };
+  try {
+    const link = await db().collection('users').doc(cid).collection('links').doc(ME.uid).get();
+    if (!link.exists) return c;
+    c.cats = link.data().cats || {};
+    const sh = db().collection('users').doc(cid).collection('shared');
+    const [pr, se, nu] = await Promise.all([sh.doc('profile').get(), c.cats.sessions ? sh.doc('sessions').get() : null, c.cats.nutrition ? sh.doc('nutrition').get() : null]);
+    c.profile = parse(pr) || {};
+    const s = parse(se); if (s) c.sessions = (s.sessions || []).sort((a, b) => b.date.localeCompare(a.date));
+    const n = parse(nu); if (n) c.nutrition = { meals: n.meals || [], fuel: n.fuel || [], hydration: n.hydration || {} };
+    c.at = Math.max(pr && pr.exists ? pr.data().at || 0 : 0, se && se.exists ? se.data().at || 0 : 0, nu && nu.exists ? nu.data().at || 0 : 0);
+    c.ok = true;
+  } catch (err) { /* lien retiré ou règles : pas de données */ }
+  return c;
+}
+const dataOf = c => ({ sessions: c.sessions, nutrition: c.nutrition });
+const clientName = c => c.profile.name || 'Client sans prénom';
+
+// ── Code du pro ──
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newCode() { const a = new Uint32Array(8); crypto.getRandomValues(a); return [...a].map(x => CODE_CHARS[x % CODE_CHARS.length]).join(''); }
+async function showCode() {
+  const d = await db().collection('pros').doc(ME.uid).get();
+  const code = d.exists ? d.data().code : null;
+  document.getElementById('proCode').textContent = code ? code.slice(0, 4) + ' ' + code.slice(4) : 'Pas encore de code';
+  return code;
+}
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'proNewCode') return;
+  e.target.disabled = true;
+  try {
+    const old = await showCode(), code = newCode(), b = db().batch(), name = (TS.getProfile() || {}).name || '';
+    b.set(db().collection('proCodes').doc(code), { pro: ME.uid, name });
+    if (old) b.delete(db().collection('proCodes').doc(old));
+    b.set(db().collection('pros').doc(ME.uid), { code }, { merge: true });
+    await b.commit();
+    await showCode();
+    TS.toast('Nouveau code créé');
+  } catch (err) { TS.toast('Code pas créé : ' + (err.message || 'erreur')); }
+  e.target.disabled = false;
+});
+
+// ── Liste ──
+async function renderList() {
+  const box = document.getElementById('proClients');
+  const snap = await db().collection('pros').doc(ME.uid).collection('clients').get();
+  CLIENTS = await Promise.all(snap.docs.map(d => loadClient(d.id)));
+  CLIENTS.sort((a, b) => clientName(a).localeCompare(clientName(b), 'fr'));
+  if (!CLIENTS.length) { box.innerHTML = '<div class="pro-note">Aucun client pour l’instant : donne ton code à une personne qui utilise ORKA.</div>'; return; }
+  box.innerHTML = CLIENTS.map(c => {
+    if (!c.ok) return `<div class="pro-client" style="cursor:default"><div class="pro-client__top"><span class="pro-client__name">${esc(clientName(c))}</span></div>
+      <div class="pro-client__meta">Ce client ne partage plus ses données avec toi.</div>
+      <button type="button" class="btn btn--ghost btn--sm" style="margin-top:10px" data-remove="${esc(c.id)}">Retirer de ma liste</button></div>`;
+    const bits = [];
+    if (c.cats.sessions) {
+      const last = c.sessions[0], week = c.sessions.filter(s => s.date >= dayStr(6));
+      bits.push(last ? `Dernière séance : ${sportName(last.sport).toLowerCase()}, ${agoText(daysAgo(last.date))}` : 'Aucune séance partagée');
+      bits.push(`${week.length} séance${week.length > 1 ? 's' : ''} cette semaine`);
+    }
+    if (c.cats.nutrition) {
+      const n = c.nutrition, noted = new Set(n.meals.map(m => m.date));
+      const days7 = [0, 1, 2, 3, 4, 5, 6].filter(i => noted.has(dayStr(i))).length;
+      const water = [0, 1, 2, 3, 4, 5, 6].map(i => TS.dayIntake(dayStr(i), dataOf(c)).water).filter(Boolean);
+      bits.push(`Repas notés : ${days7} jour${days7 > 1 ? 's' : ''} sur 7`);
+      if (water.length) bits.push(`Eau : ${num(water.reduce((a, b) => a + b, 0) / water.length / 1000, 1)} L par jour en moyenne`);
+      const lastMeal = [...noted].sort().pop();
+      if (!lastMeal || daysAgo(lastMeal) >= 3) bits.push(`<span class="pro-alert">${lastMeal ? 'N’a rien noté depuis ' + daysAgo(lastMeal) + ' jours' : 'N’a encore rien noté'}</span>`);
+    }
+    return `<button type="button" class="pro-client" data-open="${esc(c.id)}"><div class="pro-client__top"><span class="pro-client__name">${esc(clientName(c))}</span><span class="pro-note">${c.at ? 'à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : ''}</span></div>
+      <div class="pro-client__meta">${bits.join('<br>') || 'Rien de partagé'}</div></button>`;
+  }).join('');
+}
+async function removeClient(cid) {
+  if (!confirm('Retirer ce client ? Tu n’auras plus accès à ses données (il peut te redonner accès avec ton code).')) return;
+  const b = db().batch();
+  b.delete(db().collection('pros').doc(ME.uid).collection('clients').doc(cid));
+  b.delete(db().collection('users').doc(cid).collection('links').doc(ME.uid));
+  try { await b.commit(); TS.toast('Client retiré'); } catch (err) { TS.toast('Pas retiré : ' + (err.message || 'erreur')); }
+  if (location.hash) location.hash = ''; else route();
+}
+
+// ── Fiche client ──
+const TABS = [['sessions', 'Séances'], ['nutrition', 'Nutrition'], ['forme', 'Forme']];
+function sessionsHtml(c) {
+  if (!c.cats.sessions) return '<div class="pro-note">Ce client ne partage pas ses séances.</div>';
+  const ss = c.sessions, w4 = ss.filter(s => s.date >= dayStr(27));
+  const hours = w4.reduce((a, s) => a + (s.duration || 0), 0);
+  const tiles = `<div class="pro-tiles"><div class="pro-tile"><b>${w4.length}</b><span>séances en 4 semaines</span></div><div class="pro-tile"><b>${TS.formatHours(hours)}</b><span>d’entraînement</span></div><div class="pro-tile"><b>${ss[0] ? agoText(daysAgo(ss[0].date)) : '—'}</b><span>dernière séance</span></div></div>`;
+  const rows = ss.slice(0, 40).map(s => `<div class="pro-row"><span>${sportDot(s.sport)}${esc(sportName(s.sport))} <small>${dayShort(s.date)}</small></span>
+    <span>${fmtDur(s.duration)}${s.distance ? ' · ' + num(s.distance, 1) + ' km' : ''}${s.rpe ? ' · effort ' + s.rpe + '/10' : ''}${s.sensation ? ' · ressenti ' + esc(TS.feelWord(s.sensation)) : ''}${s.kcal ? ' · ' + num(s.kcal) + ' kcal' : ''}</span></div>`).join('');
+  return tiles + '<div class="card">' + (rows || '<div class="pro-note">Aucune séance partagée.</div>') + '</div>';
+}
+function nutritionHtml(c) {
+  if (!c.cats.nutrition) return '<div class="pro-note">Ce client ne partage pas sa nutrition.</div>';
+  const d = dataOf(c);
+  const days = Array.from({ length: 14 }, (_, i) => dayStr(i)).map(day => ({ day, t: TS.dayIntake(day, d), meals: c.nutrition.meals.filter(m => m.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || '')) }));
+  return '<div class="stack">' + days.map(x => {
+    const t = x.t, any = t.meals || t.fuel || t.water;
+    return `<div class="card"><div class="pro-row" style="padding-top:0"><b>${dayShort(x.day)}</b><span>${any ? num(t.kcal) + ' kcal · G ' + num(t.glucides) + ' · P ' + num(t.proteines) + ' · L ' + num(t.lipides) + (t.sodium ? ' · Na ' + num(t.sodium) + ' mg' : '') + (t.water ? ' · eau ' + num(t.water / 1000, 2) + ' L' : '') : '<small>rien noté</small>'}</span></div>`
+      + x.meals.map(m => `<div class="pro-row"><span>${esc(m.time || '')} <small>${esc(m.type || '')}</small> ${esc(m.desc || '')}</span><span>${num(m.kcal || 0)} kcal</span></div>`).join('') + '</div>';
+  }).join('') + '</div>';
+}
+function formeHtml(c) {
+  if (!c.cats.sessions) return '<div class="pro-note">La forme se calcule avec les séances : ce client ne les partage pas.</div>';
+  return `<div class="pro-tiles" id="pfTiles"></div><div class="card"><div class="card__title">Condition, fatigue et fraîcheur <span class="tip-icon" data-tip="Calculées comme dans l'appli à partir de l'effort ressenti de chaque séance : condition de fond (6 semaines), fatigue (1 semaine), fraîcheur = condition moins fatigue. Une séance sans effort noté n'est pas comptée.">?</span></div><div style="position:relative;height:240px"><canvas id="pfChart"></canvas></div></div>`;
+}
+function drawForme(c) {
+  const daily = {}; c.sessions.forEach(s => { if (s.rpe && s.duration) daily[s.date] = (daily[s.date] || 0) + TS.calcTSS(s.duration, s.rpe); });
+  const start = c.sessions.length ? c.sessions[c.sessions.length - 1].date : dayStr(90), kc = 1 - Math.exp(-1 / 42), ka = 1 - Math.exp(-1 / 7);
+  let ctl = 0, atl = 0; const L = [], C = [], A = [], T = [];
+  for (let d = TS.parseLocalDate(start); TS.localDateStr(d) <= dayStr(0); d.setDate(d.getDate() + 1)) {
+    const k = TS.localDateStr(d), v = daily[k] || 0;
+    ctl += (v - ctl) * kc; atl += (v - atl) * ka;
+    L.push(k); C.push(Math.round(ctl * 10) / 10); A.push(Math.round(atl * 10) / 10); T.push(Math.round((ctl - atl) * 10) / 10);
+  }
+  const keep = Math.min(L.length, 90), cut = L.length - keep, last = L.length - 1;
+  document.getElementById('pfTiles').innerHTML = [['Condition de fond', C[last]], ['Fatigue récente', A[last]], ['Fraîcheur', T[last]]].map(([t, v]) => `<div class="pro-tile"><b>${v == null ? '—' : num(v, 1)}</b><span>${t}</span></div>`).join('');
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('pfChart'), { type: 'line',
+    data: { labels: L.slice(cut).map(dayShort), datasets: [
+      { label: 'Condition', data: C.slice(cut), borderColor: '#2fb8a6', borderWidth: 2, pointRadius: 0, tension: .3 },
+      { label: 'Fatigue', data: A.slice(cut), borderColor: '#dc3d6a', borderWidth: 2, pointRadius: 0, tension: .3 },
+      { label: 'Fraîcheur', data: T.slice(cut), borderColor: '#b9ec4a', borderWidth: 2, pointRadius: 0, tension: .3 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b95a5', boxWidth: 12 } } }, scales: { x: { ticks: { maxTicksLimit: 6, color: '#8b95a5' }, grid: { display: false } }, y: { ticks: { color: '#8b95a5' }, grid: { color: 'rgba(139,149,165,.15)' } } } } });
+}
+function openClient(c, tab) {
+  document.getElementById('pcName').textContent = clientName(c);
+  const p = c.profile, bits = [p.age ? p.age + ' ans' : '', p.height ? p.height + ' cm' : '', p.weight ? num(p.weight, 1) + ' kg' : '', c.at ? 'données à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : ''].filter(Boolean);
+  document.getElementById('pcSub').textContent = bits.join(' · ');
+  const tabs = TABS.filter(t => t[0] === 'forme' ? c.cats.sessions : c.cats[t[0]]);
+  tab = tabs.some(t => t[0] === tab) ? tab : (tabs[0] || TABS[0])[0];
+  document.getElementById('pcTabs').innerHTML = tabs.map(t => `<button type="button" class="btn btn--ghost btn--sm${t[0] === tab ? ' active' : ''}" role="tab" data-tab="${t[0]}">${t[1]}</button>`).join('')
+    + `<button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" data-remove="${esc(c.id)}">Retirer ce client</button>`;
+  document.getElementById('pcBody').innerHTML = tab === 'sessions' ? sessionsHtml(c) : tab === 'nutrition' ? nutritionHtml(c) : formeHtml(c);
+  if (tab === 'forme' && c.cats.sessions) drawForme(c);
+  if (!tabs.length) document.getElementById('pcBody').innerHTML = '<div class="pro-note">Ce client ne partage rien pour l’instant.</div>';
+  TS.initTooltips && TS.initTooltips();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-open],[data-tab],[data-remove]'); if (!t) return;
+  if (t.dataset.open) location.hash = 'c=' + t.dataset.open;
+  else if (t.dataset.tab) { const c = CLIENTS.find(x => '#c=' + x.id === location.hash); if (c) openClient(c, t.dataset.tab); }
+  else if (t.dataset.remove) removeClient(t.dataset.remove);
+});
+document.getElementById('proBack').addEventListener('click', e => { e.preventDefault(); location.hash = ''; });
+
+async function route() {
+  const m = /^#c=(.+)$/.exec(location.hash), list = document.getElementById('proList'), one = document.getElementById('proClient');
+  if (m) {
+    let c = CLIENTS.find(x => x.id === m[1]);
+    if (!c) { c = await loadClient(m[1]); CLIENTS.push(c); }
+    if (!c.ok) { location.hash = ''; return; }
+    list.hidden = true; one.hidden = false; openClient(c, 'sessions'); window.scrollTo(0, 0);
+  } else { one.hidden = true; list.hidden = false; await renderList(); }
+}
+window.addEventListener('hashchange', route);
+
+async function init() {
+  ME = window.TS_USER;
+  if (!(await TS.isPro())) { document.getElementById('proGate').hidden = false; return; }
+  document.getElementById('proMain').hidden = false;
+  showCode();
+  route();
+}
+if (window.TS_USER) init(); else document.addEventListener('triseason:auth-ready', init, { once: true });
+</script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav__item"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></span>Dashboard</a>
+  <a href="sessions.html" class="mobile-nav__item"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Séances</a>
+  <a href="sport.html" class="mobile-nav__item"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>Sports</a>
+  <a href="nutrition.html" class="mobile-nav__item"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8M7 3v5M11 3v5M9 3v5"/><path d="M17 21V3c-2 1-3 4-3 8h3"/></svg></span>Nutrition</a>
+  <a href="forme.html" class="mobile-nav__item"><span class="mobile-nav__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg></span>Forme</a>
+</nav>
+</body>
+</html>
