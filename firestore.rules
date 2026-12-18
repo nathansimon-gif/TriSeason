@@ -6,6 +6,17 @@
 //  - users/{uid}            : document principal (profil, réglages, sommaire des tiroirs…)
 //  - users/{uid}/drawers/…  : tiroirs (séances par année, repas par mois)
 //  - users/{uid}/backup/…   : copie de secours de l'ancien rangement
+//
+// Espace pro (prototype) :
+//  - pros/{pro}               compte pro : créé À LA MAIN par Nathan dans la console (aucune création
+//                             possible depuis l'appli) ; le pro lit le sien et peut seulement changer son champ « code »
+//  - proCodes/{code}          { pro, name } : le code que le pro donne à ses clients (lu en « get » par les
+//                             personnes connectées, qui doivent connaître le code ; créé et supprimé par le pro)
+//  - users/{client}/links/{pro}   le lien (créé par le client, qui choisit ce qu'il partage ; le pro le lit et peut le supprimer)
+//  - users/{client}/shared/{profile|sessions|nutrition}   copies réduites écrites par le client (règle « propriétaire ») ;
+//                             le pro lit « profile » si le lien existe, et « sessions » / « nutrition » seulement si le lien l'autorise.
+//                             Le document principal et les tiroirs du client restent illisibles pour le pro.
+//  - pros/{pro}/clients/{client}  la liste de clients du pro : écrite par le client quand il se lie, supprimable par les deux
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -14,6 +25,37 @@ service cloud.firestore {
     }
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ── Espace pro ──
+    function isPro() { return request.auth != null && exists(/databases/$(database)/documents/pros/$(request.auth.uid)); }
+
+    match /pros/{proId} {
+      allow read: if request.auth != null && request.auth.uid == proId;
+      allow update: if request.auth != null && request.auth.uid == proId
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code']);
+      // pas de « create » : seul Nathan crée un compte pro, dans la console
+    }
+    match /pros/{proId}/clients/{clientId} {
+      allow read: if request.auth != null && request.auth.uid == proId;
+      // le client s'ajoute (il doit avoir créé son lien dans le même lot), le pro ou le client supprime
+      allow create: if request.auth != null && request.auth.uid == clientId
+                    && existsAfter(/databases/$(database)/documents/users/$(clientId)/links/$(proId));
+      allow delete: if request.auth != null && (request.auth.uid == proId || request.auth.uid == clientId);
+    }
+    match /proCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if isPro() && request.resource.data.pro == request.auth.uid;
+      allow delete: if isPro() && resource.data.pro == request.auth.uid;
+    }
+    match /users/{clientId}/links/{proId} {
+      allow read: if request.auth != null && request.auth.uid == proId;
+      allow delete: if request.auth != null && request.auth.uid == proId;
+    }
+    match /users/{clientId}/shared/{doc} {
+      allow read: if request.auth != null
+        && exists(/databases/$(database)/documents/users/$(clientId)/links/$(request.auth.uid))
+        && (doc == 'profile' || get(/databases/$(database)/documents/users/$(clientId)/links/$(request.auth.uid)).data.cats[doc] == true);
     }
   }
 }
