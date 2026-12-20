@@ -301,6 +301,25 @@ async function main() {
     assert(r.time === '41:07', 'temps de course : ' + r.time);
     assert(r.recs.includes('41:07'), 'record : ' + JSON.stringify(r.recs));
   });
+  await test('Course reliée à une séance : le temps saisi à la main est conservé (pause comprise dans la séance)', async () => {
+    const r = await u.page.evaluate(() => {
+      const d = TS.getData();
+      d.competitions.push({ id: 'cman', date: '2026-09-20', name: 'Test main', type: 'RUN', distance: '10' });
+      d.sessions.push({ id: 'sman', date: '2026-09-20', sport: 'run', duration: 2700 / 3600, distance: 10, comp_id: 'cman' });   // 45:00 avec une pause
+      TS.saveData(d);
+      const out = { auto: TS.syncCompetition('cman').status, t1: TS.getData().competitions.find(c => c.id === 'cman').actual_time };
+      const d2 = TS.getData(); d2.competitions.find(c => c.id === 'cman').actual_time = '41:07'; TS.saveData(d2);   // temps saisi
+      out.manual = TS.syncCompetition('cman').status; out.t2 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      const d3 = TS.getData(); d3.sessions.find(s => s.id === 'sman').duration = 2760 / 3600; TS.saveData(d3);   // la séance change : le temps saisi reste
+      TS.syncCompetition('cman'); out.t3 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      const d4 = TS.getData(); d4.competitions.find(c => c.id === 'cman').actual_time = null; TS.saveData(d4);   // champ vidé : retour au temps de la séance
+      TS.syncCompetition('cman'); out.t4 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      return out;
+    });
+    assert(r.auto === 'single' && r.t1 === '45:00', 'auto : ' + JSON.stringify(r));
+    assert(r.manual === 'manual' && r.t2 === '41:07' && r.t3 === '41:07', 'à la main : ' + JSON.stringify(r));
+    assert(r.t4 === '46:00', 'champ vidé : ' + JSON.stringify(r));
+  });
   await test('Nutrition et performance : comparaison calculée', async () => {
     const r = await u.page.evaluate(() => TS.getNutritionImpact().comparisons.carbs_prev.sensation);
     assert(r.n > 0 && r.enough, `${r.n} séances utilisables, groupes ${r.high.n}/${r.low.n}`);

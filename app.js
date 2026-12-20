@@ -1244,8 +1244,17 @@ function compSyncInData(data, compId, opts) {
     var src = (opts.session && opts.session.duration > 0) ? opts.session : (withDur.length === 1 ? withDur[0] : null);
     if (src) {
       var t2 = compSecToTime(Math.round(src.duration * 3600));
-      if (comp.actual_time !== t2) { comp.actual_time = t2; res.changed = true; }
-      res.status = 'single';
+      // Comme en multisport : un temps différent de celui de la séance a été saisi à la main
+      // (pause comprise dans la séance, chrono officiel…) : il est conservé. Vider le champ le
+      // remet sur le temps de la séance.
+      var isAuto2 = !comp.actual_time || comp.actual_time === comp.auto_time || comp.actual_time === t2;
+      if (isAuto2) {
+        if (comp.actual_time !== t2 || comp.auto_time !== t2) { comp.actual_time = t2; comp.auto_time = t2; res.changed = true; }
+        res.status = 'single';
+      } else {
+        if (comp.auto_time !== t2) { comp.auto_time = t2; res.changed = true; }
+        res.status = 'manual';
+      }
     }
     // Le format XS/S/M/L ne concerne que les courses multisports (ex : type changé depuis TRI)
     if (comp.format) { comp.format = null; res.changed = true; }
