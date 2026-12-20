@@ -320,6 +320,20 @@ async function main() {
     assert(r.manual === 'manual' && r.t2 === '41:07' && r.t3 === '41:07', 'à la main : ' + JSON.stringify(r));
     assert(r.t4 === '46:00', 'champ vidé : ' + JSON.stringify(r));
   });
+  await test('Course reliée à une séance Strava : temps sans les pauses (moving), durée totale sinon', async () => {
+    const r = await u.page.evaluate(() => {
+      const base = { sport_type: 'Run', start_date_local: '2026-09-13T08:00:00Z', distance: 10000, id: 777 };
+      const withPause = TS.stravaToSession({ ...base, elapsed_time: 3600, moving_time: 3480 });
+      const noPause = TS.stravaToSession({ ...base, elapsed_time: 3600, moving_time: 3598 });
+      const d = TS.getData();
+      d.competitions.push({ id: 'cmov', date: '2026-09-13', name: 'Test moving', type: 'RUN', distance: '10' });
+      d.sessions.push({ id: 'smov', date: '2026-09-13', sport: 'run', duration: 1, moving: 3480 / 3600, distance: 10, strava_id: 777, comp_id: 'cmov' });
+      TS.saveData(d); TS.syncCompetition('cmov');
+      return { mv: Math.round(withPause.moving * 3600), dur: Math.round(withPause.duration * 3600), none: noPause.moving, t: TS.getData().competitions.find(c => c.id === 'cmov').actual_time };
+    });
+    assert(r.mv === 3480 && r.dur === 3600 && r.none == null, 'séance Strava : ' + JSON.stringify(r));
+    assert(r.t === '58:00', 'temps de la course : ' + r.t);
+  });
   await test('Nutrition et performance : comparaison calculée', async () => {
     const r = await u.page.evaluate(() => TS.getNutritionImpact().comparisons.carbs_prev.sensation);
     assert(r.n > 0 && r.enough, `${r.n} séances utilisables, groupes ${r.high.n}/${r.low.n}`);

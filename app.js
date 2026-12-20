@@ -784,6 +784,7 @@ const STRAVA_DEFAULT_NAME = /^(?:(?:morning|lunch|afternoon|evening|night) (?:ru
 function compactSession(s) {
   Object.keys(s).forEach(k => { if (s[k] == null || s[k] === '') delete s[k]; });
   if (typeof s.duration === 'number') s.duration = Math.round(s.duration * 1e6) / 1e6;
+  if (typeof s.moving === 'number') s.moving = Math.round(s.moving * 1e6) / 1e6;
   if (s.strava_id && typeof s.notes === 'string') {
     const name = s.notes.replace(/(^| · )Strava$/, '').trim();
     if (!name || STRAVA_DEFAULT_NAME.test(name)) delete s.notes; else s.notes = name;
@@ -890,6 +891,10 @@ function deleteCompetition(id) {
   (data.sessions || []).forEach(s => { if (s.comp_id === id) s.comp_id = null; });
   saveData(data);
 }
+
+// Durée d'une séance pour une course : le temps en mouvement de Strava (sans les pauses, `s.moving`,
+// seulement quand il est connu) sinon la durée totale. Un chrono saisi à la main reste prioritaire.
+function compDur(s) { return s.moving > 0 ? s.moving : (s.duration || 0); }
 
 // ── Compétitions : temps total multisport + records automatiques ─────────────
 // Une compétition multisport (triathlon, duathlon, aquathlon) peut être reliée à
@@ -1080,7 +1085,7 @@ function compCheckLegs(linked, needs) {
 
 // Pour l'interface (aperçu en direct dans la fenêtre d'association).
 function checkCompetitionLegs(type, sessions) {
-  var total = Math.round(sessions.reduce(function (a, s) { return a + (s.duration || 0) * 3600; }, 0));
+  var total = Math.round(sessions.reduce(function (a, s) { return a + compDur(s) * 3600; }, 0));
   var km = Math.round(sessions.reduce(function (a, s) { return a + (parseFloat(s.distance) || 0); }, 0) * 10) / 10;
   var missingDist = compUnique(sessions
     .filter(function (s) { return s.duration > 0 && !(s.distance > 0); })
@@ -1112,7 +1117,7 @@ function compBuildRecordCandidates(comp, linked) {
     }
     var noDist = [];
     linked.forEach(function (s) {
-      var sec = Math.round((s.duration || 0) * 3600);
+      var sec = Math.round(compDur(s) * 3600);
       if (!COMP_LEG_LABELS[s.sport] || sec <= 0) return;
       if (!(s.distance > 0)) { noDist.push(COMP_LEG_LABELS[s.sport]); return; }
       if (s.sport === 'run') {
@@ -1192,7 +1197,7 @@ function compSyncInData(data, compId, opts) {
 
   if (needs) {
     var check = compCheckLegs(linked, needs);
-    var sum = Math.round(linked.reduce(function (a, s) { return a + (s.duration || 0) * 3600; }, 0));
+    var sum = Math.round(linked.reduce(function (a, s) { return a + compDur(s) * 3600; }, 0));
     // Un temps vide, ou égal à celui calculé précédemment, peut être recalculé.
     // Un temps différent a été saisi à la main : on le conserve.
     var isAuto = !comp.actual_time || comp.actual_time === comp.auto_time;
@@ -1243,7 +1248,7 @@ function compSyncInData(data, compId, opts) {
     var withDur = linked.filter(function (s) { return s.duration > 0; });
     var src = (opts.session && opts.session.duration > 0) ? opts.session : (withDur.length === 1 ? withDur[0] : null);
     if (src) {
-      var t2 = compSecToTime(Math.round(src.duration * 3600));
+      var t2 = compSecToTime(Math.round(compDur(src) * 3600));
       // Comme en multisport : un temps différent de celui de la séance a été saisi à la main
       // (pause comprise dans la séance, chrono officiel…) : il est conservé. Vider le champ le
       // remet sur le temps de la séance.
@@ -3431,6 +3436,9 @@ async function stravaAccessToken() {
   return tok.access_token;
 }
 
+// Temps en mouvement (heures), seulement quand les pauses sont d'au moins 5 s
+function stravaMoving(a) { return a.moving_time && a.elapsed_time && a.elapsed_time - a.moving_time >= 5 ? Math.round(a.moving_time) / 3600 : null; }
+
 // Activité Strava (résumé) → séance ORKA. null si le sport n'est pas suivi.
 // La date vient de start_date_local (heure locale de la séance) : pas de
 // passage par l'UTC. Durée totale (comme l'import .fit), à la seconde.
@@ -3443,6 +3451,7 @@ function stravaToSession(a) {
     date: String(a.start_date_local).slice(0, 10),
     sport,
     duration: sec ? Math.round(sec) / 3600 : null,
+    moving: stravaMoving(a),   // temps sans les pauses : seulement si plus court que la durée totale, sert aux courses
     distance: a.distance ? Math.round(a.distance / 10) / 100 : null,
     elevation: r(a.total_elevation_gain) || null,
     fc_avg: r(a.average_heartrate), fc_max: r(a.max_heartrate),
@@ -3606,7 +3615,7 @@ async function stravaSyncRun({ force = false, full = false } = {}) {
     const s = stravaToSession(a);
     if (!s || !sportImported(s.sport, data)) { ignored++; return; }   // sport non suivi : ignoré
     const twin = stravaFindSimilar(data.sessions, s);
-    if (twin) { twin.strava_id = a.id; linked++; }
+    if (twin) { twin.strava_id = a.id; if (s.moving) twin.moving = s.moving; linked++; }
     else { s.id = newId(); data.sessions.push(s); added++; }
     known.add(a.id);
   });
@@ -3645,6 +3654,18 @@ async function stravaFillCalories(token, data) {
     if (kcal > 0) { s.kcal = kcal; s.kcal_set = true; } else checked.push(s.strava_id);
   }
   try { localStorage.setItem(STRAVA_KCAL_KEY, JSON.stringify(checked.slice(-500))); } catch {}
+  // Séances reliées à une course dont le temps sans pauses n'est pas encore connu (séance arrivée
+  // avant cette fonction, ou via un fichier relié à Strava) : lu dans le détail, puis temps de la course recalculé
+  const mv = data.sessions.filter(s => s.strava_id && s.comp_id && s.moving == null).slice(0, 5);
+  for (const s of mv) {
+    let res;
+    try { res = await fetch(STRAVA_API + '/activities/' + s.strava_id, { headers: { Authorization: 'Bearer ' + token } }); }
+    catch { break; }
+    if (res.status === 429) break;
+    if (!res.ok) continue;
+    const a = await res.json();
+    if (a.moving_time > 0) { s.moving = Math.round(a.moving_time) / 3600; compSyncInData(data, s.comp_id, {}); }
+  }
 }
 
 function stravaSyncMessage(r, always) {

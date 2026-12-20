@@ -150,6 +150,7 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   synchro (limite Strava 100 requêtes / 15 min pour toute l'appli). **Strava est la
   référence** : son chiffre remplace celui d'un fichier de montre (séance reliée) ;
   `kcal_set` = calories fixées (venues de Strava ou saisies à la main), plus jamais remplacées.
+  **Temps sans pauses** : `moving` (heures) sur la séance Strava quand il est plus court d'au moins 5 s (`stravaMoving`), complété pour les séances reliées à une course par `stravaFillCalories` ; seules les courses l'utilisent (`compDur` : temps de la course, total multisport, records par discipline), le reste de l'appli garde `duration` (temps total). Course simple : un temps saisi à la main n'est jamais remplacé (`auto_time`, comme en multisport).
 - `tools/server/` : petit serveur Cloudflare Workers (gratuit) qui garde la clé
   secrète Strava (échange et renouvellement des jetons, déconnexion) et relaie
   la recherche Open Food Facts, et envoie les rappels (notifications). N'enregistre ni séance ni repas. Mise en place : son README.
