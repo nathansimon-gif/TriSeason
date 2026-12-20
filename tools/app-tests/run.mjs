@@ -334,6 +334,13 @@ async function main() {
     assert(r.mv === 3480 && r.dur === 3600 && r.none == null, 'séance Strava : ' + JSON.stringify(r));
     assert(r.t === '58:00', 'temps de la course : ' + r.t);
   });
+  await test('Records de course à pied : jamais une distance non atteinte (à 0,01 km près), sinon temps estimé à l’allure moyenne', async () => {
+    const r = await u.page.evaluate(() => [[4.99, 1500], [4.98, 1500], [4.9, 1470], [5.3, 1600], [10.2, 3000], [9.9, 3000], [39.5, 9000], [0.9, 200], [21.1, 6000]]
+      .map(([km, sec]) => { const x = TS.compRunRecord(km, sec, false); return [km, x.dist, x.sec]; }));
+    const exp = [[4.99, '5km', 1500], [4.98, '3km', Math.round(1500 * 3 / 4.98)], [4.9, '3km', 900], [5.3, '5km', Math.round(1600 * 5 / 5.3)], [10.2, '10km', Math.round(3000 * 10 / 10.2)],
+      [9.9, '9,9 km', 3000], [39.5, '39,5 km', 9000], [0.9, '0,9 km', 200], [21.1, 'Semi-marathon (21,1km)', 6000]];
+    assert(JSON.stringify(r) === JSON.stringify(exp), JSON.stringify(r) + ' ≠ ' + JSON.stringify(exp));
+  });
   await test('Nutrition et performance : comparaison calculée', async () => {
     const r = await u.page.evaluate(() => TS.getNutritionImpact().comparisons.carbs_prev.sensation);
     assert(r.n > 0 && r.enough, `${r.n} séances utilisables, groupes ${r.high.n}/${r.low.n}`);

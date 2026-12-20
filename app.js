@@ -1050,13 +1050,16 @@ function compDistanceLabel(kind, km, multiType) {
 function compRunRecord(km, sec, trail) {
   var r1 = function (v) { return String(Math.round(v * 10) / 10).replace('.', ','); };
   if (trail) return { dist: 'Trail ' + r1(km) + ' km', sec: sec, note: '' };
-  var list = COMP_STD_DISTANCES.run.filter(function (it) { return it[1] >= 5; });
+  // Jamais le record d'une distance que la course n'atteint pas (à 0,01 km près : 4,99 km compte pour 5 km, 4,98 non)
+  var ok = COMP_STD_DISTANCES.run.filter(function (it) { return km >= it[1] - 0.01; });
+  var long = ok.filter(function (it) { return it[1] >= 5; });
   var pick = null;
-  list.forEach(function (it) { if (Math.abs(km - it[1]) / it[1] <= 0.03 && (!pick || Math.abs(km - it[1]) < Math.abs(km - pick[1]))) pick = it; });
+  long.forEach(function (it) { if (Math.abs(km - it[1]) / it[1] <= 0.03 && (!pick || Math.abs(km - it[1]) < Math.abs(km - pick[1]))) pick = it; });
   if (!pick && km <= 31) {
-    var below = list.filter(function (it) { return it[1] <= km && km / it[1] <= 1.3; }).pop();
-    var above = list.filter(function (it) { return it[1] > km && it[1] / km <= 1.05; })[0];
-    pick = below || above || null;
+    // un peu plus long qu'une distance standard : temps de passage à l'allure moyenne (jusqu'à 1,3 fois)
+    pick = long.filter(function (it) { return km / it[1] <= 1.3; }).pop() || null;
+    // moins de 5 km : la plus longue des petites distances atteintes (3 km, mile, 1 km), à l'allure moyenne
+    if (!pick && km < 5) pick = ok.pop() || null;
   }
   if (!pick) return { dist: r1(km) + ' km', sec: sec, note: '' };
   var est = Math.round(sec * pick[1] / km);
