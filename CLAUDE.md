@@ -310,8 +310,8 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
    citron vert plus vif `#93c932` avec encre sombre.
 5. **Records automatiques** : créés depuis les compétitions (`compRefreshRecordsInData`),
    marqués `auto` + `comp_id`. Ne jamais toucher aux records saisis à la main.
-   Course à pied (`compRunRecord`) : sur route, distance de course la plus proche (5 km → marathon)
-   avec le temps estimé à l'allure moyenne (note sur le record) ; au-delà de 30 km, distance réelle
+   Course à pied (`compRunRecord`) : sur route, jamais une distance standard que la course n'atteint pas (à 0,01 km près : 4,99 km = 5 km, 4,98 km non), puis distance de course la plus proche (5 km → marathon)
+   avec le temps estimé à l'allure moyenne (note sur le record) ; moins de 5 km : la plus longue des petites distances atteintes (3 km, mile, 1 km) à l'allure moyenne ; au-delà de 30 km, distance réelle
    (sauf à 3 % de 35/40 km/marathon) ; compétition `trail: true` : « Trail 23 km », distance réelle.
 
 ## RGPD et données personnelles
