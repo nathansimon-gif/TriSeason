@@ -128,6 +128,12 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   **comparer deux mois** : `monthCompare(a, b)` / `showMonthCompare(a, b)` (bouton de `#resumes`) : `monthSummary(ym, data, {until})` coupe au même jour
   quand l'un des deux est le mois en cours ; courbe cumulée en SVG (`wireCompareChart`, filtrable par sport : `c.curve(key, sport)`, `c.sports`, `byDay[d].bySp`), calendriers `monthCalHtml` ; sports suivis seulement,
   jamais les options santé ni le cycle.
+- **Espace pro** (prototype, PR n° 134, réservé à Nathan : un compte est « pro » si le document `pros/{uid}` existe, créé à la main dans la console ; aucune vérification des pros) :
+  `pro.html` (liste de clients + fiche en lecture seule : séances, nutrition, forme ; code du pro `proCodes/{code}`), lien « Espace pro » ajouté par `initProNav` / `addProNav` / `isPro` (app.js, mémorisé par compte dans `sessionStorage.triseason_pro`).
+  **Partage choisi par le client** (carte `#partage` de Profil → Paramètres, cachée sauf `profile.html?partage=1` ou lien existant) : `shareAdd(code, {sessions, nutrition})` crée `users/{uid}/links/{pro}` + `pros/{pro}/clients/{uid}` ;
+  après chaque envoi au cloud, `shareSync` écrit une **copie réduite** `users/{uid}/shared/{profile|sessions|nutrition}` (`shareSnapshots` : liste blanche de champs ; **jamais** blessures, cycle, douleur `pain`, notes, réglages ; 180 jours de séances, 60 jours de nutrition) ;
+  le pro ne lit que ces documents et seulement si le lien l'autorise (`firestore.rules`, à coller dans la console : règles **non testées** par l'émulateur, seulement par le faux Firebase des tests) ; arrêt par le client (`shareRemove`) **ou** par le pro (`removeClient` dans pro.html) ; `shareStopAll` à l'effacement des données et à la suppression du compte.
+  Tout nouveau champ de séance ou de repas **n'est pas partagé** tant qu'on ne l'ajoute pas à `SHARE_*_FIELDS`. Un futur accès pro ne doit jamais lire les tiroirs ni le document principal du client.
 - `import.js` + `fit-parser.js` (chargé seulement au premier import .fit, `loadFitParser`, pour ne pas alourdir la page Séances) : import de fichiers .fit / .gpx / .tcx (50 au
   plus, enregistrés en une fois avec `TS.saveSessions`) et de l'**archive
   Strava** (`readStravaArchive` : lit seulement `activities.csv` dans le .zip,
@@ -144,6 +150,7 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
   synchro (limite Strava 100 requêtes / 15 min pour toute l'appli). **Strava est la
   référence** : son chiffre remplace celui d'un fichier de montre (séance reliée) ;
   `kcal_set` = calories fixées (venues de Strava ou saisies à la main), plus jamais remplacées.
+  **Temps sans pauses** : `moving` (heures) sur la séance Strava quand il est plus court d'au moins 5 s (`stravaMoving`), complété pour les séances reliées à une course par `stravaFillCalories` ; seules les courses l'utilisent (`compDur` : temps de la course, total multisport, records par discipline), le reste de l'appli garde `duration` (temps total). Course simple : un temps saisi à la main n'est jamais remplacé (`auto_time`, comme en multisport).
 - `tools/server/` : petit serveur Cloudflare Workers (gratuit) qui garde la clé
   secrète Strava (échange et renouvellement des jetons, déconnexion) et relaie
   la recherche Open Food Facts, et envoie les rappels (notifications). N'enregistre ni séance ni repas. Mise en place : son README.

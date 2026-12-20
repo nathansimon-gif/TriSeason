@@ -23,6 +23,7 @@ juste avant le rapport hebdomadaire, qui affiche le résultat dans sa section
 - Durées à la seconde, allure arrondie à la seconde, records automatiques exacts.
 - « Nutrition et performance » calcule bien sa comparaison.
 - Un import groupé ne fait pas s'écraser des séances (identifiants uniques).
+- Espace pro : le client se lie avec le code du pro, la copie partagée ne contient aucune donnée de santé, le pro voit la liste et la fiche (séances, nutrition, forme), chacun peut arrêter le partage, un compte non pro n'a pas accès.
 - Déconnexion : plus aucune donnée dans le navigateur ; un autre compte sur le
   même appareil ne récupère pas les données ; fenêtre d'accord sans consentement.
 

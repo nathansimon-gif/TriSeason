@@ -53,7 +53,7 @@ const firebaseStub = (uid) => `
     createUserWithEmailAndPassword(){return Promise.resolve()}, signInWithEmailAndPassword(){return Promise.resolve()}, signInWithPopup(){return Promise.resolve()} };
   window.firebase={apps:[],initializeApp(){this.apps.push(1)},
     auth:Object.assign(()=>authObj,{EmailAuthProvider:{credential:()=>({})},GoogleAuthProvider:function(){}}),
-    firestore:Object.assign(()=>({collection:()=>mkCol(''),batch(){const ops=[];return{
+    firestore:Object.assign(()=>({collection:(n)=>mkCol(n==='users'?'':n),batch(){const ops=[];return{
       set(r,v,o){ops.push(['s',r,v,o]);return this}, delete(r){ops.push(['d',r]);return this},
       commit(){ if(ops.some(o=>o[1]._deny())) return denied();
         if(localStorage.getItem('__fbHang')==='1') return new Promise(()=>{});   // envoi qui n'aboutit jamais (page quittée, réseau lent)
@@ -301,6 +301,39 @@ async function main() {
     assert(r.time === '41:07', 'temps de course : ' + r.time);
     assert(r.recs.includes('41:07'), 'record : ' + JSON.stringify(r.recs));
   });
+  await test('Course reliée à une séance : le temps saisi à la main est conservé (pause comprise dans la séance)', async () => {
+    const r = await u.page.evaluate(() => {
+      const d = TS.getData();
+      d.competitions.push({ id: 'cman', date: '2026-09-20', name: 'Test main', type: 'RUN', distance: '10' });
+      d.sessions.push({ id: 'sman', date: '2026-09-20', sport: 'run', duration: 2700 / 3600, distance: 10, comp_id: 'cman' });   // 45:00 avec une pause
+      TS.saveData(d);
+      const out = { auto: TS.syncCompetition('cman').status, t1: TS.getData().competitions.find(c => c.id === 'cman').actual_time };
+      const d2 = TS.getData(); d2.competitions.find(c => c.id === 'cman').actual_time = '41:07'; TS.saveData(d2);   // temps saisi
+      out.manual = TS.syncCompetition('cman').status; out.t2 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      const d3 = TS.getData(); d3.sessions.find(s => s.id === 'sman').duration = 2760 / 3600; TS.saveData(d3);   // la séance change : le temps saisi reste
+      TS.syncCompetition('cman'); out.t3 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      const d4 = TS.getData(); d4.competitions.find(c => c.id === 'cman').actual_time = null; TS.saveData(d4);   // champ vidé : retour au temps de la séance
+      TS.syncCompetition('cman'); out.t4 = TS.getData().competitions.find(c => c.id === 'cman').actual_time;
+      return out;
+    });
+    assert(r.auto === 'single' && r.t1 === '45:00', 'auto : ' + JSON.stringify(r));
+    assert(r.manual === 'manual' && r.t2 === '41:07' && r.t3 === '41:07', 'à la main : ' + JSON.stringify(r));
+    assert(r.t4 === '46:00', 'champ vidé : ' + JSON.stringify(r));
+  });
+  await test('Course reliée à une séance Strava : temps sans les pauses (moving), durée totale sinon', async () => {
+    const r = await u.page.evaluate(() => {
+      const base = { sport_type: 'Run', start_date_local: '2026-09-13T08:00:00Z', distance: 10000, id: 777 };
+      const withPause = TS.stravaToSession({ ...base, elapsed_time: 3600, moving_time: 3480 });
+      const noPause = TS.stravaToSession({ ...base, elapsed_time: 3600, moving_time: 3598 });
+      const d = TS.getData();
+      d.competitions.push({ id: 'cmov', date: '2026-09-13', name: 'Test moving', type: 'RUN', distance: '10' });
+      d.sessions.push({ id: 'smov', date: '2026-09-13', sport: 'run', duration: 1, moving: 3480 / 3600, distance: 10, strava_id: 777, comp_id: 'cmov' });
+      TS.saveData(d); TS.syncCompetition('cmov');
+      return { mv: Math.round(withPause.moving * 3600), dur: Math.round(withPause.duration * 3600), none: noPause.moving, t: TS.getData().competitions.find(c => c.id === 'cmov').actual_time };
+    });
+    assert(r.mv === 3480 && r.dur === 3600 && r.none == null, 'séance Strava : ' + JSON.stringify(r));
+    assert(r.t === '58:00', 'temps de la course : ' + r.t);
+  });
   await test('Nutrition et performance : comparaison calculée', async () => {
     const r = await u.page.evaluate(() => TS.getNutritionImpact().comparisons.carbs_prev.sensation);
     assert(r.n > 0 && r.enough, `${r.n} séances utilisables, groupes ${r.high.n}/${r.low.n}`);
@@ -483,6 +516,78 @@ async function main() {
     await p.click('#macroGoalsCard >> text=Régler'); await p.waitForTimeout(300);
     const top = await p.evaluate(() => document.querySelector('#macroGoalsModal .modal').scrollTop);
     if (top !== 0) throw new Error('fenêtre rouverte à ' + top);
+  });
+
+  await test('Espace pro : le client se lie avec le code, le pro voit sa fiche (sans santé), chacun peut arrêter', async () => {
+    const data = sampleData();
+    data.profile = { ...(data.profile || {}), name: 'Léa', age: 31, height: 168 };
+    data.weight = [{ date: day(-1), value: 58.5 }];
+    data.sessions = [{ id: 'p1', date: day(-1), sport: 'run', duration: 1.25, distance: 12, rpe: 6, sensation: 4, pain: 7, notes: 'genou douloureux', gear_id: 'g1' },
+      { id: 'p2', date: day(-3), sport: 'velo', duration: 2, distance: 50, rpe: 5 }];
+    data.nutrition = { meals: [{ id: 'm1', date: day(0), type: 'déjeuner', time: '12:30', desc: 'Riz et poulet', glucides: 90, proteines: 40, lipides: 15, kcal: 650, sodium: 800 }], hydration: { [day(0)]: 1200 }, fuel: [] };
+    data.health = { consent: { v: 1, at: 1 }, periods: [{ id: 'h1', type: 'blessure', start: day(-10) }] };
+    data.cycle = { consent: { v: 1, at: 1 }, starts: [day(-5)] };
+    const v = await newUser({ uid: 'client1', data });
+    const p = v.page, fb = () => p.evaluate(() => JSON.parse(localStorage.getItem('__fb')));
+    await p.goto(`${BASE}/index.html`); await p.waitForTimeout(600);
+    // un compte pro (créé à la main dans la console) et son code
+    await p.evaluate(() => { const st = JSON.parse(localStorage.getItem('__fb')); st.sub = st.sub || {};
+      st.sub['pros/pro1'] = { code: 'ABCD2345' }; st.sub['proCodes/ABCD2345'] = { pro: 'pro1', name: 'Dr Test' };
+      st.docs.pro1 = { data: { sessions: [], news_seen: ['muscu', 'sports', 'orka', 'rappels'], month_seen: '9999-12', welcome_done: '2026-01-01' }, consent: { healthData: true, version: 1, at: 1 } };
+      localStorage.setItem('__fb', JSON.stringify(st)); });
+    // sans le réglage caché, la carte de partage n'apparaît pas
+    await p.goto(`${BASE}/profile.html#parametres`); await p.waitForTimeout(600);
+    if (!(await p.locator('#partage').isHidden())) throw new Error('la carte de partage doit être cachée par défaut');
+    await p.goto(`${BASE}/profile.html?partage=1#parametres`); await p.waitForTimeout(800);
+    await p.fill('#partageCode', 'abcd 2345'); await p.check('#partageNutrition');
+    await p.click('#partageGo'); await p.waitForTimeout(1200);
+    const st = await fb();
+    const keys = Object.keys(st.sub || {});
+    for (const k of ['client1/links/pro1', 'pros/pro1/clients/client1', 'client1/shared/profile', 'client1/shared/sessions', 'client1/shared/nutrition'])
+      if (!keys.includes(k)) throw new Error('document manquant : ' + k + ' (il y a ' + keys.join(', ') + ')');
+    const shared = JSON.stringify([st.sub['client1/shared/profile'], st.sub['client1/shared/sessions'], st.sub['client1/shared/nutrition']]);
+    if (/pain|genou|gear_id|health|cycle|blessure|periods/.test(shared)) throw new Error('de la santé dans la copie partagée : ' + shared.slice(0, 300));
+    if (!/Riz et poulet/.test(shared) || !/Léa/.test(shared)) throw new Error('copie partagée incomplète');
+    // le pro
+    v.setUid('pro1');
+    await p.goto(`${BASE}/index.html`); await p.waitForTimeout(900);
+    if (!(await p.locator('#navLinks [data-pro-link]').count())) throw new Error('lien « Espace pro » absent pour un compte pro');
+    await p.goto(`${BASE}/pro.html`); await p.waitForTimeout(1200);
+    const code = await p.textContent('#proCode');
+    if (!/ABCD 2345/.test(code)) throw new Error('code du pro : ' + code);
+    const list = await p.textContent('#proClients');
+    if (!/Léa/.test(list) || !/Dernière séance/.test(list) || !/Repas notés/.test(list)) throw new Error('liste des clients : ' + list);
+    await p.click('[data-open="client1"]'); await p.waitForTimeout(800);
+    let body = await p.textContent('#pcBody');
+    if (!/séances en 4 semaines/.test(body) || !/Course/.test(body)) throw new Error('fiche, séances : ' + body.slice(0, 300));
+    if (/genou|douleur/.test(body)) throw new Error('santé visible par le pro');
+    await p.click('[data-tab="nutrition"]'); await p.waitForTimeout(300);
+    body = await p.textContent('#pcBody');
+    if (!/Riz et poulet/.test(body) || !/650 kcal/.test(body)) throw new Error('fiche, nutrition : ' + body.slice(0, 300));
+    await p.click('[data-tab="forme"]'); await p.waitForTimeout(500);
+    if (!(await p.locator('#pfChart').count()) || !/Fraîcheur/.test(await p.textContent('#pfTiles'))) throw new Error('fiche, forme');
+    // le pro retire le client : le lien et la ligne de sa liste disparaissent
+    await p.click('[data-remove="client1"]'); await p.waitForTimeout(900);
+    const st2 = await fb();
+    if (st2.sub['client1/links/pro1'] || st2.sub['pros/pro1/clients/client1']) throw new Error('client pas retiré par le pro');
+    // le client se relie, puis arrête lui-même
+    v.setUid('client1');
+    await p.goto(`${BASE}/profile.html?partage=1#parametres`); await p.waitForTimeout(800);
+    await p.fill('#partageCode', 'ABCD2345'); await p.click('#partageGo'); await p.waitForTimeout(1000);
+    if (!(await fb()).sub['client1/links/pro1']) throw new Error('lien pas recréé');
+    await p.click('[data-partage-stop="pro1"]'); await p.waitForTimeout(1000);
+    const st3 = await fb();
+    if (st3.sub['client1/links/pro1'] || st3.sub['pros/pro1/clients/client1'] || st3.sub['client1/shared/sessions']) throw new Error('arrêt par le client incomplet');
+    // effacer ses données arrête aussi le partage
+    await p.fill('#partageCode', 'ABCD2345'); await p.click('#partageGo'); await p.waitForTimeout(900);
+    await p.evaluate(() => TS.shareStopAll()); await p.waitForTimeout(600);
+    const st4 = await fb();
+    if (st4.sub['client1/links/pro1'] || st4.sub['client1/shared/nutrition']) throw new Error('shareStopAll : partage encore là');
+    // un compte non pro : pas de lien, la page pro est fermée
+    await p.goto(`${BASE}/pro.html`); await p.waitForTimeout(900);
+    if (await p.locator('#proMain').isVisible() || !(await p.locator('#proGate').isVisible())) throw new Error('page pro ouverte à un compte non pro');
+    if (await p.locator('#navLinks [data-pro-link]').count()) throw new Error('lien Espace pro pour un compte non pro');
+    if (v.errors.length) throw new Error(v.errors.join(' | '));
   });
 
   await test('Mention « à titre indicatif » en bas des pages de l’appli (pas sur l’aide publique)', async () => {

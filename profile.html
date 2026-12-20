@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261218"></script>
+  <script src="theme.js?v=20261221"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261218"></script>
+  <script src="auth-guard.js?v=20261221"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Profil</title>
-  <link rel="stylesheet" href="style.css?v=20261218">
+  <link rel="stylesheet" href="style.css?v=20261221">
   <style>
     .avatar-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .avatar-actions { display: flex; gap: 10px; font-size: 11.5px; }
@@ -282,6 +282,12 @@
     <div id="rappelsBody"></div>
   </div>
 
+  <!-- ── Partage avec un pro (prototype : carte cachée, activée sur cet appareil par profile.html?partage=1) ── -->
+  <div class="section-card" id="partage" hidden>
+    <div class="section-card__title">Partage avec un pro <span class="tip-icon" data-tip="Ton pro (nutritionniste, coach) te donne un code. Tu choisis ce qu'il peut voir, en lecture seule. Tes blessures, ton cycle, la douleur et tes notes de séance ne sont jamais partagés. Tu peux arrêter à tout moment, et lui aussi.">?</span></div>
+    <div id="partageBody"></div>
+  </div>
+
   <!-- ── Strava ── -->
   <div class="section-card" id="stravaCard" hidden>
     <div class="section-card__title">Strava <span class="tip-icon" data-tip="Ta montre (Garmin, Coros, Polar…) doit déjà envoyer ses séances à Strava. ORKA lit seulement tes activités, ne publie rien sur Strava, et tu peux te déconnecter à tout moment.">?</span></div>
@@ -491,7 +497,7 @@
 </div>
 
 
-<script src="app.js?v=20261218"></script>
+<script src="app.js?v=20261221"></script>
 <script>
 function showAccountEmail(user) {
   const el = document.getElementById('accountEmail');
@@ -510,6 +516,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderFCZones();
   renderStrava();
   renderRappels();
+  renderPartage();
   renderBadges();
   renderMonthList();
   renderHealthOption();
@@ -656,6 +663,46 @@ function rappelsHours(from, to, cur) {
   for (let h = from; h <= to; h++) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} h</option>`;
   return o;
 }
+// ── Partage avec un pro (prototype) ──
+let partageBusy = false;
+function partageEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+async function renderPartage() {
+  const card = document.getElementById('partage');
+  try { if (/[?&]partage=1/.test(location.search)) localStorage.setItem('triseason_partage', '1'); } catch {}
+  let on = false; try { on = localStorage.getItem('triseason_partage') === '1'; } catch {}
+  if (!on && !(TS.shareCats().sessions || TS.shareCats().nutrition)) { card.hidden = true; return; }
+  card.hidden = false;
+  const body = document.getElementById('partageBody');
+  let links = [];
+  try { links = await TS.shareLinks(); } catch (err) { body.innerHTML = '<div class="strava-note">Le partage n’est pas disponible pour l’instant.</div>'; return; }
+  const what = l => [l.cats && l.cats.sessions ? 'tes séances et ta forme' : '', l.cats && l.cats.nutrition ? 'ta nutrition et ton eau' : ''].filter(Boolean).join(' et ');
+  const list = links.map(l => `<div class="set-block" style="margin-bottom:10px"><b>${partageEsc(l.name || 'Ton pro')}</b>
+    <div class="strava-note">Voit ${what(l) || 'rien'}.</div>
+    <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-partage-stop="${partageEsc(l.id)}">Arrêter le partage</button></div>`).join('');
+  body.innerHTML = list + `<div class="set-block"><b>${links.length ? 'Ajouter un autre pro' : 'Partager avec un pro'}</b>
+    <div class="form-group" style="margin:10px 0 8px"><label class="form-label" for="partageCode">Code de ton pro</label>
+      <input class="form-input" id="partageCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345" style="text-transform:uppercase;letter-spacing:.1em"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0"><input type="checkbox" id="partageSessions" checked> Mes séances et ma forme</label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0"><input type="checkbox" id="partageNutrition"> Ma nutrition et mon eau</label>
+    <div class="strava-note" style="margin:10px 0">Ton pro verra ces données en lecture seule (poids, repas, séances de ces 2 à 6 derniers mois, selon ce que tu coches). Il ne verra jamais tes blessures, ton cycle, ta douleur ni tes notes. C’est toi qui décides : tu peux arrêter ici à tout moment.</div>
+    <button type="button" class="btn btn--primary btn--sm" id="partageGo">Partager</button></div>`;
+}
+document.addEventListener('click', async e => {
+  const stop = e.target.closest('[data-partage-stop]');
+  if (stop) {
+    if (!confirm('Arrêter le partage avec ce pro ? Il ne verra plus tes données.')) return;
+    try { await TS.shareRemove(stop.dataset.partageStop); TS.toast('Partage arrêté'); } catch (err) { TS.toast('Pas arrêté : ' + (err.message || 'erreur')); }
+    renderPartage(); return;
+  }
+  if (e.target.id !== 'partageGo' || partageBusy) return;
+  partageBusy = true;
+  try {
+    const pro = await TS.shareAdd(document.getElementById('partageCode').value, { sessions: document.getElementById('partageSessions').checked, nutrition: document.getElementById('partageNutrition').checked });
+    TS.toast('Partage activé avec ' + (pro.name || 'ton pro'));
+  } catch (err) { TS.toast(err.message || 'Partage impossible'); }
+  partageBusy = false; renderPartage();
+});
+
 function renderRappels() {
   const card = document.getElementById('rappels');
   if (!TS.SERVER_URL) { card.hidden = true; return; }
