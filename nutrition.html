@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261222"></script>
+  <script src="theme.js?v=20261223"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261222"></script>
+  <script src="auth-guard.js?v=20261223"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261222">
+  <link rel="stylesheet" href="style.css?v=20261223">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -435,8 +435,9 @@
       <button class="modal__close" onclick="closeMacroGoals()">×</button>
     </div>
     <div class="stack">
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les jours de sport, tes glucides montent tout seuls (1 g de plus pour 4 kcal dépensées). Si tu changes protéines, glucides ou lipides, les deux autres bougent en sens inverse pour garder les mêmes calories. Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les trois ensemble couvrent ton besoin de repos (métabolisme de base × ton activité, réglés dans le bilan d’énergie) : si tu changes les protéines, les lipides compensent ; si tu changes les lipides, ce sont les glucides ; si tu changes les glucides, ce sont les protéines. Les jours de sport, tes glucides montent tout seuls avec les calories de la séance (100, 80, 60 ou 50 % selon ton réglage). Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
       <div id="mgSliders"></div>
+      <div id="mgKcal" style="font-size:12px;color:var(--text-2);margin:8px 0"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn btn--ghost" onclick="closeMacroGoals()">Annuler</button>
         <button class="btn btn--primary" onclick="saveMacroGoalsForm()">Enregistrer</button>
@@ -522,7 +523,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261222"></script>
+<script src="app.js?v=20261223"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -672,7 +673,7 @@ function renderMacroGoals() {
     t.fat ? bar('Lipides', 'var(--velo)', d.lipides, t.fat, 'g') : '', t.sodium ? bar('Sodium', 'var(--text-2)', d.sodium, t.sodium, 'mg') : ''].join('');
   const noWeight = !t.weight && (Object.keys(t.perKg).length) ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Ajoute ton poids dans <a href="profile.html#poids" style="color:var(--accent2)">ton profil</a> pour calculer les grammes.</div>' : '';
   const noKcal = t.train && t.noKcal ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Une séance sans calories n’ajoute rien aux glucides : note ses kcal dans la séance.</div>' : '';
-  body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.sportKcal ? 'Jour de sport · ' + t.sportKcal.toLocaleString('fr-FR') + ' kcal dépensées' : t.train ? 'Jour de sport' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}</div>${rows}${noWeight}${noKcal}`;
+  body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.sportKcal ? 'Jour de sport · ' + t.sportKcal.toLocaleString('fr-FR') + ' kcal dépensées' : t.train ? 'Jour de sport' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}${t.needKcal ? ' · besoin ' + t.needKcal.toLocaleString('fr-FR') + ' kcal' : ''}</div>${rows}${noWeight}${noKcal}`;
 }
 // Jauges des objectifs : valeur par kg à droite, total par jour (avec ton poids) dessous. 0 = pas suivi.
 const MG_ROWS = [
@@ -697,23 +698,44 @@ function mgShow(k) {
   } else if (v) day = 'Ajoute ton poids dans ton profil pour voir le total par jour.';
   document.getElementById('mg_' + k + '_day').textContent = day;
 }
-// Quand tu bouges protéines, glucides ou lipides (les trois suivis), les deux autres bougent
-// en sens inverse pour garder le même total de calories, en gardant leurs proportions.
+// Quand tu bouges protéines, glucides ou lipides (les trois suivis), UN SEUL autre objectif compense, pour que les trois
+// fassent toujours ton besoin de repos (métabolisme × activité, `mgRest`) : protéines → lipides → glucides → protéines.
+// Sans besoin calculable (poids, taille ou âge manquants), les deux autres bougent ensemble pour garder les mêmes calories.
 // mgPrev garde les valeurs exactes : un petit cran ne change pas le curseur d'un pas entier,
 // mais la différence s'accumule au lieu d'être perdue par l'arrondi.
+const MG_CHAIN = { prot: 'fat', fat: 'carbs', carbs: 'prot' };
+let mgRest = null;
+function mgSet(o, v) {
+  const r = MG_ROWS.find(x => x.k === o), inp = document.getElementById('mg_' + o);
+  mgPrev[o] = Math.max(r.step, v);   // jamais à zéro : « pas suivi » reste un choix
+  if (mgPrev[o] > parseFloat(inp.max)) inp.max = Math.ceil(mgPrev[o]);
+  inp.value = mgPrev[o];   // le curseur garde son pas
+  mgShow(o);
+}
+function mgKcalShow() {
+  const el = document.getElementById('mgKcal'), t = ['prot', 'carbs', 'fat'];
+  if (!t.every(x => mgPrev[x] > 0)) { el.textContent = ''; return; }
+  const kcal = Math.round(t.reduce((s, x) => s + mgPrev[x] * MG_KCAL[x] * (mgWeight || 0), 0));
+  el.textContent = mgWeight ? 'Les trois ensemble : ' + kcal.toLocaleString('fr-FR') + ' kcal par jour' + (mgRest ? ' (ton besoin de repos : ' + mgRest.toLocaleString('fr-FR') + ' kcal)' : '') : '';
+}
 function mgUpdate(k) {
-  const v = parseFloat(document.getElementById('mg_' + k).value) || 0, prev = mgPrev[k] || 0, others = ['prot', 'carbs', 'fat'].filter(x => x !== k);
+  let v = parseFloat(document.getElementById('mg_' + k).value) || 0;
+  const prev = mgPrev[k] || 0, others = ['prot', 'carbs', 'fat'].filter(x => x !== k);
   if (MG_KCAL[k] && v > 0 && prev > 0 && v !== prev && others.every(o => mgPrev[o] > 0)) {
-    const delta = (v - prev) * MG_KCAL[k], base = others.reduce((t, o) => t + mgPrev[o] * MG_KCAL[o], 0);
-    others.forEach(o => {
-      const r = MG_ROWS.find(x => x.k === o);
-      mgPrev[o] = Math.max(r.step, mgPrev[o] * (base - delta) / base);   // jamais à zéro : « pas suivi » reste un choix
-      document.getElementById('mg_' + o).value = mgPrev[o];   // le curseur garde son pas et son maximum
-      mgShow(o);
-    });
+    if (mgRest && mgWeight) {
+      const c = MG_CHAIN[k], third = others.find(o => o !== c), target = mgRest / mgWeight;   // kcal par kg
+      const free = target - mgPrev[third] * MG_KCAL[third], cMin = MG_ROWS.find(x => x.k === c).step;
+      const vMax = (free - cMin * MG_KCAL[c]) / MG_KCAL[k];
+      if (v > vMax) { v = Math.max(MG_ROWS.find(x => x.k === k).step, Math.floor(vMax * 10) / 10); document.getElementById('mg_' + k).value = v; }
+      mgSet(c, (free - v * MG_KCAL[k]) / MG_KCAL[c]);
+    } else {
+      const delta = (v - prev) * MG_KCAL[k], base = others.reduce((t, o) => t + mgPrev[o] * MG_KCAL[o], 0);
+      others.forEach(o => mgSet(o, mgPrev[o] * (base - delta) / base));
+    }
   }
   mgPrev[k] = v;
   mgShow(k);
+  mgKcalShow();
 }
 function openMacroGoals() {
   const g = TS.macroGoals() || {};
@@ -726,6 +748,8 @@ function openMacroGoals() {
   }).join('');
   mgPrev = {};
   MG_ROWS.forEach(r => { mgPrev[r.k] = parseFloat(document.getElementById('mg_' + r.k).value) || 0; mgShow(r.k); });
+  mgRest = TS.restKcal(currentDay);
+  mgKcalShow();
   document.getElementById('macroGoalsModal').classList.add('open');
 }
 function closeMacroGoals() { document.getElementById('macroGoalsModal').classList.remove('open'); }
@@ -2322,7 +2346,6 @@ function renderEnergyBalance() {
 // + une part des calories brûlées pendant les séances du jour.
 // (L'ancien facteur 1,55 contenait déjà une activité sportive moyenne : l'ajouter
 //  aux calories de la séance comptait l'entraînement deux fois.)
-var ENERGY_DEFAULTS      = { activity: 1.3, compensation: 80 };
 var ENERGY_ACTIVITY_OPTS = [[1.2, 'Sédentaire (×1,2)'], [1.3, 'Légère (×1,3)'], [1.4, 'Active (×1,4)']];
 var ENERGY_COMP_OPTS     = [[100, '100 %'], [80, '80 %'], [60, '60 %'], [50, '50 %']];
 
@@ -2332,20 +2355,8 @@ function energyOptions(list, current) {
   }).join('');
 }
 
-function getEnergySettings() {
-  var st  = getNutrition().energySettings || {};
-  var act = parseFloat(st.activity), comp = parseFloat(st.compensation);
-  return {
-    activity:     ENERGY_ACTIVITY_OPTS.some(function (o) { return o[0] === act; })  ? act  : ENERGY_DEFAULTS.activity,
-    compensation: ENERGY_COMP_OPTS.some(function (o) { return o[0] === comp; })     ? comp : ENERGY_DEFAULTS.compensation,
-  };
-}
-
-function energyNeeds(bmr, kcalBurned, cfg) {
-  var tdee        = Math.round(bmr * cfg.activity);
-  var sessionPart = Math.round((kcalBurned || 0) * cfg.compensation / 100);
-  return { tdee: tdee, daily: tdee - bmr, sessionPart: sessionPart, total: tdee + sessionPart };
-}
+function getEnergySettings() { return TS.energySettings(); }
+function energyNeeds(bmr, kcalBurned, cfg) { return TS.energyNeeds(bmr, kcalBurned, cfg); }
 
 function setEnergySetting(key, value) {
   var nutri = getNutrition();
@@ -2354,6 +2365,7 @@ function setEnergySetting(key, value) {
   nutri.energySettings = st;
   saveNutrition(nutri);
   renderEnergyBalance();
+  renderMacroGoals();
 }
 
 function editKcalGoal() {
