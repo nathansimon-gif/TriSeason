@@ -687,6 +687,18 @@ async function renderPartage() {
     <div class="strava-note" style="margin:10px 0">Ton pro verra ces données en lecture seule (poids, repas, séances de ces 2 à 6 derniers mois, selon ce que tu coches). Il ne verra jamais tes blessures, ton cycle, ta douleur ni tes notes. C’est toi qui décides : tu peux arrêter ici à tout moment.</div>
     <button type="button" class="btn btn--primary btn--sm" id="partageGo">Partager</button></div>`;
 }
+// 5 appuis rapides sur le titre « Apparence » : montrent la carte « Partage avec un pro » sur cet appareil
+let apparenceTaps = [];
+document.querySelector('#apparence .section-card__title').addEventListener('click', e => {
+  if (e.target.closest('.tip-icon')) return;
+  const now = Date.now();
+  apparenceTaps = apparenceTaps.filter(t => now - t < 3000).concat(now);
+  if (apparenceTaps.length < 5) return;
+  apparenceTaps = [];
+  try { localStorage.setItem('triseason_partage', '1'); } catch {}
+  renderPartage();
+  document.getElementById('partage').scrollIntoView({ block: 'center' });
+});
 document.addEventListener('click', async e => {
   const stop = e.target.closest('[data-partage-stop]');
   if (stop) {
