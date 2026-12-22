@@ -1785,6 +1785,23 @@ function saveMacroGoals(goals) {
 // Objectifs d'un jour en grammes (poids du jour : pesée du jour ou la plus récente avant) ; null sans objectif.
 // Sodium en mg (mg/kg × poids ; ancien total par jour sinon). Glucides = objectif de repos + sportKcal / 4 (kcal des séances du jour, celles qui en ont ; extraCarbs = la part ajoutée).
 // Sans poids connu : seul le sodium est donné.
+// Besoin en calories du jour : métabolisme de base × activité (réglages « Sédentaire / Légère / Active »),
+// plus les kcal des séances × la part gardée (100, 80, 60 ou 50 %). Même calcul pour le bilan d'énergie et les objectifs.
+const ENERGY_DEFAULTS = { activity: 1.3, compensation: 80 };
+const ENERGY_ACTIVITIES = [1.2, 1.3, 1.4], ENERGY_COMPS = [100, 80, 60, 50];
+function energySettings(data = getData()) {
+  const st = (data.nutrition || {}).energySettings || {}, act = parseFloat(st.activity), comp = parseFloat(st.compensation);
+  return { activity: ENERGY_ACTIVITIES.includes(act) ? act : ENERGY_DEFAULTS.activity, compensation: ENERGY_COMPS.includes(comp) ? comp : ENERGY_DEFAULTS.compensation };
+}
+function energyNeeds(bmrKcal, kcalBurned, cfg = energySettings()) {
+  const tdee = Math.round(bmrKcal * cfg.activity), sessionPart = Math.round((kcalBurned || 0) * cfg.compensation / 100);
+  return { tdee, daily: tdee - bmrKcal, sessionPart, total: tdee + sessionPart };
+}
+// kcal d'un jour de repos (null si poids, taille ou âge manquent)
+function restKcal(day, data = getData()) {
+  const p = data.profile || {}, w = bodyWeightOn(day, data);
+  return w && p.height && p.age ? energyNeeds(bmr(w.value, p.height, p.age, p.sex), 0, energySettings(data)).tdee : null;
+}
 function macroTargets(day, data = getData()) {
   const g = macroGoals(data);
   if (!g) return null;
@@ -1793,9 +1810,9 @@ function macroTargets(day, data = getData()) {
   const grams = k => (per[k] && kg ? Math.round(per[k] * kg) : null);
   const todays = (data.sessions || []).filter(s => s.date === day);
   const sportKcal = Math.round(todays.reduce((a, s) => a + (s.kcal || 0), 0));
-  const base = grams('carbs'), extra = base ? Math.round(sportKcal / 4) : 0;
+  const cfg = energySettings(data), base = grams('carbs'), extra = base ? Math.round(sportKcal * cfg.compensation / 100 / 4) : 0, rest = restKcal(day, data);
   const r = { train: todays.length > 0, sportKcal, noKcal: todays.some(s => !s.kcal), weight: kg, perKg: Object.fromEntries(Object.entries(per).filter(([, v]) => v)),
-    prot: grams('prot'), carbs: base ? base + extra : null, extraCarbs: extra, fat: grams('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
+    restKcal: rest, needKcal: rest != null ? rest + Math.round(sportKcal * cfg.compensation / 100) : null, prot: grams('prot'), carbs: base ? base + extra : null, extraCarbs: extra, fat: grams('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
   return r.prot || r.carbs || r.fat || r.sodium ? r : null;
 }
 // Eau du jour (notée + boissons des ravitaillements), pour chaque jour qui en a
@@ -5096,7 +5113,7 @@ window.TS = {
   cycleInfo, cyclePhaseOn, cyclePredicted, cyclePeriodDays, cycleImpact, CYCLE_MODES, CYCLE_SIGNS, CYCLE_PHASES, CYCLE_CONSENT_VERSION,
   CYCLE_PAIN_SIGNS, cycleHasPainSign, cyclePainOn, setCyclePain, cyclePainStats, FEEL_WORDS: FEEL_WORDS_FR, feelWord: v => FEEL_WORDS_FR[Math.round(v)] || '',
   healthPhase, healthPeriodsOn, healthWeekPhase, HEALTH_TYPES, HEALTH_STATUS, HEALTH_ZONES, HEALTH_CONSENT_VERSION,
-  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelSodium, fuelTotals, macroGoals, saveMacroGoals, macroTargets, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
+  formatHours, FUEL_PRESETS, fuelCarbs, fuelWater, fuelSodium, fuelTotals, macroGoals, saveMacroGoals, macroTargets, energySettings, energyNeeds, restKcal, dayIntake, dailyWater, goalStreak, goalPeriodValue, fuelMomentText, fuelTimeText, parseFuelTime, fuelLabel, sessionFuel, sessionFuelSummary, sessionFuelHtml, getPlans, savePlan, deletePlan, parseDuration, planStatuses, planRatio, takeDonePlans, weeklyChallenges, challengeHistory, getAchievements, takeNewAchievements, badgeTileHtml,
   stravaAvailable, getStrava, stravaConnect, stravaHandleRedirect, stravaSync, stravaSyncMessage,
   stravaDisconnect, stravaToSession, SERVER_URL: TS_SERVER_URL,
   pushSupported, pushNeedsInstall, pushPermission, pushPrefs, pushFacts, pushEnable, pushDisable, pushSetPrefs, pushTest, pushStop,
