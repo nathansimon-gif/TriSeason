@@ -545,6 +545,12 @@ async function main() {
     // sans le réglage caché, la carte de partage n'apparaît pas
     await p.goto(`${BASE}/profile.html#parametres`); await p.waitForTimeout(600);
     if (!(await p.locator('#partage').isHidden())) throw new Error('la carte de partage doit être cachée par défaut');
+    // 5 appuis rapides sur « Apparence » montrent la carte (sans ?partage=1)
+    for (let i = 0; i < 4; i++) await p.click('#apparence .section-card__title');
+    if (!(await p.locator('#partage').isHidden())) throw new Error('4 appuis ne doivent pas montrer la carte');
+    await p.click('#apparence .section-card__title'); await p.waitForTimeout(600);
+    if (await p.locator('#partage').isHidden()) throw new Error('5 appuis sur Apparence doivent montrer la carte de partage');
+    await p.evaluate(() => localStorage.removeItem('triseason_partage'));
     await p.goto(`${BASE}/profile.html?partage=1#parametres`); await p.waitForTimeout(800);
     await p.fill('#partageCode', 'abcd 2345'); await p.check('#partageNutrition');
     await p.click('#partageGo'); await p.waitForTimeout(1200);
