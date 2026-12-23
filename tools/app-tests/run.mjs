@@ -664,6 +664,17 @@ async function main() {
     if (v.errors.length) throw new Error(v.errors.join(' | '));
   });
 
+  if (process.env.SHOT_DIR) await test('Captures du design (seulement avec SHOT_DIR)', async () => {
+    for (const theme of ['dark', 'light']) {
+      const v = await newUser({ data: sampleData(), ctxOpts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } });
+      await v.page.addInitScript(t => localStorage.setItem('triseason_theme', t), theme);
+      for (const pg of ['index', 'nutrition', 'sessions', 'forme', 'profile']) {
+        await v.page.goto(`${BASE}/${pg}.html`); await v.page.waitForTimeout(1200);
+        await v.page.screenshot({ path: `${process.env.SHOT_DIR}/${pg}-${theme}.png` });
+      }
+    }
+  });
+
   await test('Mention « à titre indicatif » en bas des pages de l’appli (pas sur l’aide publique)', async () => {
     const v = await newUser({ data: sampleData() });
     for (const p of ['index', 'forme', 'nutrition', 'profile']) {
