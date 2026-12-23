@@ -34,6 +34,8 @@ Les cases cochées passent dans « Fait » en bas de page.
 
 ## Bientôt (dans le mois)
 
+- [ ] 🤖 **Strava : nouvelle adresse de l'API, attendre** (mail de Strava du 23/12/2026) : l'adresse `https://api-v3.strava.com` annoncée pour le 4 janvier 2027 est **abandonnée** ; la nouvelle sera `https://v3.api.strava.com`, disponible « début 2027 » à une date pas encore confirmée. **Ne rien changer avant l'annonce de la date** (l'adresse actuelle continue de marcher). Le jour venu : changer `STRAVA_API` en haut du bloc Strava de `app.js`, vérifier `tools/server/worker.js` (échange et renouvellement des jetons), la liste des sites autorisés du serveur, puis tester la connexion et une synchro.
+
 - [ ] 🤖 **Sodium : le faire monter les jours de sport** (comme les glucides) : à voir plus tard, une fois la formule choisie avec ta nutritionniste (durée des séances, chaleur, transpiration). Rien à inventer avant.
 
 - [ ] 🤖🧑 **Faire le point ensemble : réglementation, RGPD et Firebase** (demandé par Nathan le 16/11/2026) : relire ensemble ce qui est en place et ce qui reste à faire :
