@@ -550,6 +550,10 @@ async function main() {
     const txt = await p.evaluate(() => document.getElementById('mgKcal').textContent.replace(/\s+/g, ' '));
     await p.click('#macroGoalsModal >> text=Enregistrer');
     const day0 = await p.evaluate(() => ({ t: TS.macroTargets(TS.localDateStr()), text: document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' ') }));
+    // besoin réglé à la main un jour sans séance : les glucides absorbent la différence, protéines et lipides ne bougent pas
+    const man = await p.evaluate((rest) => { const dd = TS.getData(); const d0 = TS.localDateStr(new Date(Date.now() - 3 * 864e5)); dd.nutrition.kcalGoals = { [d0]: rest + 1000 }; TS.saveData(dd);
+      const a = TS.macroTargets(d0); delete dd.nutrition.kcalGoals[d0]; TS.saveData(dd); return { a, b: TS.macroTargets(d0) }; }, rest);
+    assert(man.a.manualKcal && man.a.needKcal === rest + 1000 && man.a.prot === man.b.prot && man.a.fat === man.b.fat && man.a.carbs === Math.round((rest + 1000 - man.a.prot * 4 - man.a.fat * 9) / 4), 'besoin manuel : ' + JSON.stringify(man));
     assert(!v.errors.length, v.errors[0]);
     await v.ctx.close();
     assert(rest === expected, 'besoin de repos : ' + rest + ' au lieu de ' + expected);
