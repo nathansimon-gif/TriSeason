@@ -668,7 +668,7 @@ function renderMacroGoals() {
     return `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${label}</span><span><b>${Math.round(eaten).toLocaleString('fr-FR')}</b> / ${goal.toLocaleString('fr-FR')} ${unit}</span></div>
       <div style="height:6px;background:var(--surface3);border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${pct}%;background:${color};border-radius:3px"></div></div></div>`;
   };
-  const carbLabel = t.manualKcal ? 'Glucides <span style="color:var(--text-3);font-size:12px">(calés sur ton besoin)</span>' : t.extraCarbs ? `Glucides <span style="color:var(--text-3);font-size:12px">(dont ${t.extraCarbs} g pour le sport)</span>` : 'Glucides';
+  const carbLabel = t.manualKcal ? 'Glucides' : t.extraCarbs ? `Glucides <span style="color:var(--text-3);font-size:12px">(dont ${t.extraCarbs} g pour le sport)</span>` : 'Glucides';
   const rows = [t.prot ? bar('Protéines', 'var(--nat)', d.proteines, t.prot, 'g') : '', t.carbs ? bar(carbLabel, 'var(--run)', d.glucides, t.carbs, 'g') : '',
     t.fat ? bar('Lipides', 'var(--velo)', d.lipides, t.fat, 'g') : '', t.sodium ? bar('Sodium', 'var(--text-2)', d.sodium, t.sodium, 'mg') : ''].join('');
   const noWeight = !t.weight && (Object.keys(t.perKg).length) ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Ajoute ton poids dans <a href="profile.html#poids" style="color:var(--accent2)">ton profil</a> pour calculer les grammes.</div>' : '';

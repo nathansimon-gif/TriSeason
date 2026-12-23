@@ -1810,12 +1810,15 @@ function macroTargets(day, data = getData()) {
   const grams = k => (per[k] && kg ? Math.round(per[k] * kg) : null);
   const todays = (data.sessions || []).filter(s => s.date === day);
   const sportKcal = Math.round(todays.reduce((a, s) => a + (s.kcal || 0), 0));
-  // Besoin du jour réglé à la main (bilan d'énergie) : il remplace le calcul, et les glucides absorbent la différence (protéines et lipides ne bougent pas)
+  // Besoin du jour réglé à la main (bilan d'énergie) : il remplace le calcul, et protéines, glucides et lipides montent ou baissent
+  // ensemble, dans la même proportion, pour garder ta répartition et faire ce besoin
   const cfg = energySettings(data), base = grams('carbs'), rest = restKcal(day, data), manual = Number(((data.nutrition || {}).kcalGoals || {})[day]) || 0;
-  const carbs = !base ? null : manual > 0 ? Math.max(0, Math.round((manual - (grams('prot') || 0) * 4 - (grams('fat') || 0) * 9) / 4)) : base + Math.round(sportKcal * cfg.compensation / 100 / 4);
+  const now = (grams('prot') || 0) * 4 + (base || 0) * 4 + (grams('fat') || 0) * 9, f = manual > 0 && now > 0 ? manual / now : 1;
+  const scaled = k => { const n = grams(k); return n == null ? null : Math.round(n * f); };
+  const carbs = !base ? null : manual > 0 ? scaled('carbs') : base + Math.round(sportKcal * cfg.compensation / 100 / 4);
   const extra = base ? carbs - base : 0;
   const r = { train: todays.length > 0, sportKcal, noKcal: todays.some(s => !s.kcal), weight: kg, perKg: Object.fromEntries(Object.entries(per).filter(([, v]) => v)),
-    restKcal: rest, needKcal: manual > 0 ? manual : rest != null ? rest + Math.round(sportKcal * cfg.compensation / 100) : null, manualKcal: manual > 0, prot: grams('prot'), carbs, extraCarbs: extra, fat: grams('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
+    restKcal: rest, needKcal: manual > 0 ? manual : rest != null ? rest + Math.round(sportKcal * cfg.compensation / 100) : null, manualKcal: manual > 0, prot: scaled('prot'), carbs, extraCarbs: extra, fat: scaled('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
   return r.prot || r.carbs || r.fat || r.sodium ? r : null;
 }
 // Eau du jour (notée + boissons des ravitaillements), pour chaque jour qui en a
