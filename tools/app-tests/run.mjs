@@ -809,7 +809,7 @@ async function main() {
     assert(/700 kcal dépensées/.test(r.sportText), 'carte jour de sport : ' + r.sportText);
     assert(/sans calories/.test(r.nokcalText), 'séance sans kcal, carte : ' + r.nokcalText);
     assert(JSON.stringify(r.migrated) === JSON.stringify({ prot: 1.6, carbs: 6, fat: 1, sodium: 3000 }) && r.legacyNa === 3000 && r.legacySlider === '43 | 43 mg/kg', 'ancien rangement lu comme un jour de repos : ' + JSON.stringify(r.migrated));
-    assert(/^6 g\/kg \| = 420 g par jour pour 70 kg$/.test(jauges.carbs) && /^40 mg\/kg \| = 2\s?800 mg par jour pour 70 kg \(7 g de sel\)$/.test(jauges.na) && jauges.fatOff === 'Pas suivi', 'jauges : ' + JSON.stringify(jauges));
+    assert(/^6,00 g\/kg \| = 420 g par jour pour 70 kg$/.test(jauges.carbs) && /^40 mg\/kg \| = 2\s?800 mg par jour pour 70 kg \(7 g de sel\)$/.test(jauges.na) && jauges.fatOff === 'Pas suivi', 'jauges : ' + JSON.stringify(jauges));
     assert(r.overflow <= 0, 'défilement horizontal : ' + r.overflow);
   });
 

@@ -259,7 +259,7 @@
       <!-- Objectifs du jour : protéines, glucides, lipides en g/kg, sodium -->
       <div class="card" id="macroGoalsCard">
         <div class="card__title" style="display:flex;align-items:center;gap:8px">Objectifs du jour
-          <span class="tip-icon" data-tip="Tes objectifs en grammes par kilo de poids : le total du jour est calculé avec ton poids (Profil). Réglés pour un jour de repos : les jours de sport, les glucides montent de 1 g pour 4 kcal dépensées pendant tes séances (kcal de ta montre ou de Strava). Les repas et ravitaillements notés sont comptés.">?</span>
+          <span class="tip-icon" data-tip="Tes objectifs en grammes par kilo de poids : le total du jour est calculé avec ton poids (Profil). Ils sont réglés pour un jour de repos et couvrent ton besoin de repos (métabolisme de base × ton activité, réglés dans le bilan d’énergie). Si tu changes les protéines, les lipides compensent ; si tu changes les lipides, ce sont les glucides ; si tu changes les glucides, ce sont les protéines. Les jours de sport, les trois montent ensemble avec les calories de la séance (100, 80, 60 ou 50 % selon ton réglage) ; si tu règles ton besoin du jour à la main, ils suivent aussi. Les repas et ravitaillements notés sont comptés. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.">?</span>
           <button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" onclick="openMacroGoals()">Régler</button>
         </div>
         <div id="macroGoalsBody"></div>
@@ -435,7 +435,7 @@
       <button class="modal__close" onclick="closeMacroGoals()">×</button>
     </div>
     <div class="stack">
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b> : tu vois la valeur par kilo et le total par jour avec ton poids. Les trois ensemble couvrent ton besoin de repos (métabolisme de base × ton activité, réglés dans le bilan d’énergie) : si tu changes les protéines, les lipides compensent ; si tu changes les lipides, ce sont les glucides ; si tu changes les glucides, ce sont les protéines. Les jours de sport, tes glucides montent tout seuls avec les calories de la séance (100, 80, 60 ou 50 % selon ton réglage). Tout à gauche : pas suivi. Repères courants, à adapter avec ton diététicien : protéines 1,2 à 2 g/kg, glucides 3 à 6 g/kg au repos, lipides 0,8 à 1,2 g/kg.</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.5">Fais glisser chaque jauge, pour <b>un jour de repos</b>. Tout à gauche : pas suivi.</div>
       <div id="mgSliders"></div>
       <div id="mgKcal" style="font-size:12px;color:var(--text-2);margin:8px 0"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
@@ -682,7 +682,7 @@ const MG_ROWS = [
   { k: 'na', label: 'Sodium', unit: 'mg', max: 100, step: 1, color: 'var(--accent)' },
 ];
 let mgWeight = null;
-function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { maximumFractionDigits: unit === 'mg' ? 0 : 1 }); }
+function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { minimumFractionDigits: unit === 'mg' ? 0 : 2, maximumFractionDigits: unit === 'mg' ? 0 : 2 }); }
 const MG_KCAL = { prot: 4, carbs: 4, fat: 9 };   // kcal par gramme
 let mgPrev = {};
 function mgShow(k) {
