@@ -1783,7 +1783,7 @@ function saveMacroGoals(goals) {
   saveData(data);
 }
 // Objectifs d'un jour en grammes (poids du jour : pesée du jour ou la plus récente avant) ; null sans objectif.
-// Sodium en mg (mg/kg × poids ; ancien total par jour sinon). Glucides = objectif de repos + sportKcal / 4 (kcal des séances du jour, celles qui en ont ; extraCarbs = la part ajoutée).
+// Sodium en mg (mg/kg × poids ; ancien total par jour sinon). Protéines, glucides et lipides = objectif de repos × le même facteur (kcal des séances du jour × la part gardée, ou besoin réglé à la main).
 // Sans poids connu : seul le sodium est donné.
 // Besoin en calories du jour : métabolisme de base × activité (réglages « Sédentaire / Légère / Active »),
 // plus les kcal des séances × la part gardée (100, 80, 60 ou 50 %). Même calcul pour le bilan d'énergie et les objectifs.
@@ -1810,12 +1810,14 @@ function macroTargets(day, data = getData()) {
   const grams = k => (per[k] && kg ? Math.round(per[k] * kg) : null);
   const todays = (data.sessions || []).filter(s => s.date === day);
   const sportKcal = Math.round(todays.reduce((a, s) => a + (s.kcal || 0), 0));
-  // Besoin du jour réglé à la main (bilan d'énergie) : il remplace le calcul, et les glucides absorbent la différence (protéines et lipides ne bougent pas)
-  const cfg = energySettings(data), base = grams('carbs'), rest = restKcal(day, data), manual = Number(((data.nutrition || {}).kcalGoals || {})[day]) || 0;
-  const carbs = !base ? null : manual > 0 ? Math.max(0, Math.round((manual - (grams('prot') || 0) * 4 - (grams('fat') || 0) * 9) / 4)) : base + Math.round(sportKcal * cfg.compensation / 100 / 4);
-  const extra = base ? carbs - base : 0;
+  // Le besoin du jour change (séances du jour à la part gardée, ou besoin réglé à la main dans le bilan d'énergie) :
+  // protéines, glucides et lipides montent ou baissent ensemble, dans la même proportion, pour garder ta répartition.
+  const cfg = energySettings(data), rest = restKcal(day, data), manual = Number(((data.nutrition || {}).kcalGoals || {})[day]) || 0;
+  const sessionPart = Math.round(sportKcal * cfg.compensation / 100);
+  const now = (grams('prot') || 0) * 4 + (grams('carbs') || 0) * 4 + (grams('fat') || 0) * 9, f = now > 0 ? (manual > 0 ? manual : now + sessionPart) / now : 1;
+  const scaled = k => { const n = grams(k); return n == null ? null : Math.round(n * f); };
   const r = { train: todays.length > 0, sportKcal, noKcal: todays.some(s => !s.kcal), weight: kg, perKg: Object.fromEntries(Object.entries(per).filter(([, v]) => v)),
-    restKcal: rest, needKcal: manual > 0 ? manual : rest != null ? rest + Math.round(sportKcal * cfg.compensation / 100) : null, manualKcal: manual > 0, prot: grams('prot'), carbs, extraCarbs: extra, fat: grams('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
+    restKcal: rest, needKcal: manual > 0 ? manual : rest != null ? rest + sessionPart : null, manualKcal: manual > 0, prot: scaled('prot'), carbs: scaled('carbs'), fat: scaled('fat'), sodium: g.na ? grams('na') : (g.sodium || null) };
   return r.prot || r.carbs || r.fat || r.sodium ? r : null;
 }
 // Eau du jour (notée + boissons des ravitaillements), pour chaque jour qui en a
