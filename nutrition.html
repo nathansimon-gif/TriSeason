@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="theme.js?v=20261223"></script>
+  <script src="theme.js?v=20261224"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
-  <script src="auth-guard.js?v=20261223"></script>
+  <script src="auth-guard.js?v=20261224"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0d1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="ORKA">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>ORKA — Nutrition</title>
-  <link rel="stylesheet" href="style.css?v=20261223">
+  <link rel="stylesheet" href="style.css?v=20261224">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
     .macro-bar { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:6px 0; gap:2px; }
@@ -523,7 +523,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261223"></script>
+<script src="app.js?v=20261224"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentDay = (() => {
@@ -668,12 +668,12 @@ function renderMacroGoals() {
     return `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${label}</span><span><b>${Math.round(eaten).toLocaleString('fr-FR')}</b> / ${goal.toLocaleString('fr-FR')} ${unit}</span></div>
       <div style="height:6px;background:var(--surface3);border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${pct}%;background:${color};border-radius:3px"></div></div></div>`;
   };
-  const carbLabel = t.extraCarbs ? `Glucides <span style="color:var(--text-3);font-size:12px">(dont ${t.extraCarbs} g pour le sport)</span>` : 'Glucides';
+  const carbLabel = t.manualKcal ? 'Glucides <span style="color:var(--text-3);font-size:12px">(calés sur ton besoin)</span>' : t.extraCarbs ? `Glucides <span style="color:var(--text-3);font-size:12px">(dont ${t.extraCarbs} g pour le sport)</span>` : 'Glucides';
   const rows = [t.prot ? bar('Protéines', 'var(--nat)', d.proteines, t.prot, 'g') : '', t.carbs ? bar(carbLabel, 'var(--run)', d.glucides, t.carbs, 'g') : '',
     t.fat ? bar('Lipides', 'var(--velo)', d.lipides, t.fat, 'g') : '', t.sodium ? bar('Sodium', 'var(--text-2)', d.sodium, t.sodium, 'mg') : ''].join('');
   const noWeight = !t.weight && (Object.keys(t.perKg).length) ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Ajoute ton poids dans <a href="profile.html#poids" style="color:var(--accent2)">ton profil</a> pour calculer les grammes.</div>' : '';
   const noKcal = t.train && t.noKcal ? '<div style="font-size:12px;color:var(--text-3);margin-top:6px">Une séance sans calories n’ajoute rien aux glucides : note ses kcal dans la séance.</div>' : '';
-  body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.sportKcal ? 'Jour de sport · ' + t.sportKcal.toLocaleString('fr-FR') + ' kcal dépensées' : t.train ? 'Jour de sport' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}${t.needKcal ? ' · besoin ' + t.needKcal.toLocaleString('fr-FR') + ' kcal' : ''}</div>${rows}${noWeight}${noKcal}`;
+  body.innerHTML = `<div style="font-size:12px;color:var(--text-2)">${t.sportKcal ? 'Jour de sport · ' + t.sportKcal.toLocaleString('fr-FR') + ' kcal dépensées' : t.train ? 'Jour de sport' : 'Jour de repos'}${t.weight ? ' · poids ' + String(t.weight).replace('.', ',') + ' kg' : ''}${t.needKcal ? ' · besoin ' + t.needKcal.toLocaleString('fr-FR') + ' kcal' + (t.manualKcal ? ' (réglé à la main)' : '') : ''}</div>${rows}${noWeight}${noKcal}`;
 }
 // Jauges des objectifs : valeur par kg à droite, total par jour (avec ton poids) dessous. 0 = pas suivi.
 const MG_ROWS = [
@@ -2389,6 +2389,7 @@ function saveKcalGoal() {
   nutri.kcalGoals[currentDay] = val;
   saveNutrition(nutri);
   renderEnergyBalance();
+  renderMacroGoals();
   TS.toast('Objectif enregistre pour cette journee');
 }
 
@@ -2397,6 +2398,7 @@ function clearKcalGoal() {
   if (nutri.kcalGoals) delete nutri.kcalGoals[currentDay];
   saveNutrition(nutri);
   renderEnergyBalance();
+  renderMacroGoals();
   TS.toast('Retour a l\'objectif automatique');
 }
 
