@@ -112,7 +112,10 @@
     .mg-row { margin-top: 14px; }
     .mg-row__top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
     .mg-row__top label { font-size:13px; font-weight:600; }
-    .mg-row__val { font-size:15px; font-weight:600; }
+    .mg-row__val { font-size:15px; font-weight:600; display:inline-flex; align-items:baseline; gap:4px; }
+    .mg-num { width:64px; box-sizing:border-box; text-align:right; font:inherit; color:inherit; padding:2px 6px; border:1px solid transparent; border-radius:6px; background:var(--surface-2, rgba(128,128,128,.14)); }
+    .mg-num:focus { outline:none; border-color:currentColor; }
+    .mg-num::placeholder { color:var(--text-3); font-weight:400; font-size:13px; }
     .mg-row input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:22px; margin:4px 0 0; background:transparent; touch-action: pan-y; cursor:pointer; }
     .mg-row input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right, var(--c) var(--p,0%), var(--border) var(--p,0%)); }
     .mg-row input[type=range]::-moz-range-track { height:6px; border-radius:3px; background:var(--border); }
@@ -682,13 +685,16 @@ const MG_ROWS = [
   { k: 'na', label: 'Sodium', unit: 'mg', max: 100, step: 1, color: 'var(--accent)' },
 ];
 let mgWeight = null;
+const MACRO_MAX = { prot: 4, carbs: 15, fat: 3, na: 150 };   // plafond de saisie (g/kg, mg/kg), comme TS.saveMacroGoals
 function mgFmt(n, unit) { return n.toLocaleString('fr-FR', { minimumFractionDigits: unit === 'mg' ? 0 : 2, maximumFractionDigits: unit === 'mg' ? 0 : 2 }); }
 const MG_KCAL = { prot: 4, carbs: 4, fat: 9 };   // kcal par gramme
 let mgPrev = {};
 function mgShow(k) {
-  const r = MG_ROWS.find(x => x.k === k), inp = document.getElementById('mg_' + k), v = parseFloat(inp.value) || 0;
+  const r = MG_ROWS.find(x => x.k === k), inp = document.getElementById('mg_' + k), v = mgPrev[k] != null ? mgPrev[k] : (parseFloat(inp.value) || 0);
   inp.style.setProperty('--p', (v / (parseFloat(inp.max) || 1) * 100) + '%');
-  document.getElementById('mg_' + k + '_val').textContent = v ? mgFmt(v, r.unit) + ' ' + r.unit + '/kg' : 'Pas suivi';
+  const num = document.getElementById('mg_' + k + '_num');
+  if (document.activeElement !== num) num.value = v ? mgFmt(v, r.unit) : '';   // pas pendant la frappe
+  document.getElementById('mg_' + k + '_unit').textContent = r.unit + '/kg';
   let day = '';
   if (v && mgWeight) {
     const tot = Math.round(v * mgWeight);
@@ -723,8 +729,16 @@ function mgKcalShow() {
   const kcal = Math.round(t.reduce((s, x) => s + mgPrev[x] * MG_KCAL[x] * (mgWeight || 0), 0));
   el.textContent = mgWeight ? 'Les trois ensemble : ' + kcal.toLocaleString('fr-FR') + ' kcal par jour' + (mgRest ? ' (ton besoin de repos : ' + mgRest.toLocaleString('fr-FR') + ' kcal)' : '') : '';
 }
-function mgUpdate(k) {
-  let v = parseFloat(document.getElementById('mg_' + k).value) || 0;
+// Saisie à la main : la valeur exacte passe par le même calcul que la jauge (les autres objectifs bougent aussi).
+function mgType(k) {
+  const r = MG_ROWS.find(x => x.k === k), inp = document.getElementById('mg_' + k);
+  const v = Math.min(Math.max(parseFloat(document.getElementById('mg_' + k + '_num').value.replace(',', '.')) || 0, 0), MACRO_MAX[k]);
+  if (v > parseFloat(inp.max)) inp.max = Math.ceil(v);
+  inp.value = v;
+  mgUpdate(k, v);
+}
+function mgUpdate(k, exact) {
+  let v = exact != null ? exact : parseFloat(document.getElementById('mg_' + k).value) || 0;
   const prev = mgPrev[k] || 0, others = ['prot', 'carbs', 'fat'].filter(x => x !== k);
   if (MG_KCAL[k] && v > 0 && prev > 0 && v !== prev && others.every(o => mgPrev[o] > 0)) {
     if (mgRest && mgWeight) {
@@ -748,11 +762,11 @@ function openMacroGoals() {
   const start = { prot: g.prot, carbs: g.carbs, fat: g.fat, na: g.na || (g.sodium && mgWeight ? Math.round(g.sodium / mgWeight) : 0) };   // ancien sodium par jour : converti avec ton poids
   document.getElementById('mgSliders').innerHTML = MG_ROWS.map(r => {
     const val = start[r.k] || 0, max = Math.max(r.max, Math.ceil(val));
-    return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val" style="color:${r.color}"></span></div>
+    return `<div class="mg-row"><div class="mg-row__top"><label for="mg_${r.k}">${r.label}</label><span class="mg-row__val" id="mg_${r.k}_val" style="color:${r.color}"><input class="mg-num" id="mg_${r.k}_num" type="text" inputmode="decimal" autocomplete="off" placeholder="Pas suivi" aria-label="${r.label} par kilo" oninput="mgType('${r.k}')" onblur="mgShow('${r.k}')"><span id="mg_${r.k}_unit"></span></span></div>
       <input type="range" id="mg_${r.k}" style="--c:${r.color}" min="0" max="${max}" step="${r.step}" value="${val}" oninput="mgUpdate('${r.k}')"><div class="mg-row__day" id="mg_${r.k}_day"></div><div class="mg-row__day" id="mg_${r.k}_pct"></div></div>`;
   }).join('');
   mgPrev = {};
-  MG_ROWS.forEach(r => { mgPrev[r.k] = parseFloat(document.getElementById('mg_' + r.k).value) || 0; mgShow(r.k); });
+  MG_ROWS.forEach(r => { mgPrev[r.k] = start[r.k] || 0; mgShow(r.k); });   // valeur exacte : la jauge arrondit au pas
   mgRest = TS.restKcal(currentDay);
   mgKcalShow();
   document.getElementById('macroGoalsModal').classList.add('open');
@@ -760,7 +774,7 @@ function openMacroGoals() {
 function closeMacroGoals() { document.getElementById('macroGoalsModal').classList.remove('open'); }
 function saveMacroGoalsForm() {
   const goals = {};
-  MG_ROWS.forEach(r => { goals[r.k] = document.getElementById('mg_' + r.k).value; });
+  MG_ROWS.forEach(r => { goals[r.k] = mgPrev[r.k] > 0 ? Math.round(mgPrev[r.k] * 100) / 100 : ''; });
   TS.saveMacroGoals(goals);
   closeMacroGoals();
   renderMacroGoals();

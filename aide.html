@@ -21,6 +21,11 @@
     .faq summary::after { content: '+'; color: var(--text-3); font-weight: 400; }
     .faq details[open] summary::after { content: '–'; }
     .faq details > div { padding: 0 14px 14px; }
+    .faq-search { width: 100%; box-sizing: border-box; padding: 11px 14px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: 10px; }
+    .faq-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .faq-chips .chip { cursor: pointer; padding: 6px 12px; font: inherit; font-size: 13px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+    .faq-chips .chip[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+    .faq-none { margin: 8px 0 12px; }
     .faq b { color: var(--text); font-weight: 600; }
     .contact { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 18px; }
     .contact .form-group { margin-bottom: 12px; }
@@ -38,14 +43,17 @@
   un problème ou une idée.</p>
 
   <h2>Questions fréquentes</h2>
-  <div class="faq">
-    <details>
+  <input type="search" id="faqSearch" class="faq-search" placeholder="Chercher : repas, Strava, objectifs, rappels…" autocomplete="off" aria-label="Chercher dans l'aide">
+  <div class="faq-chips" id="faqChips"><button type="button" class="chip" data-chip="Séances">Séances</button><button type="button" class="chip" data-chip="Nutrition">Nutrition</button><button type="button" class="chip" data-chip="Forme et santé">Forme et santé</button><button type="button" class="chip" data-chip="Compte et appli">Compte et appli</button></div>
+  <div class="faq-none" id="faqNone" hidden>Aucune réponse trouvée. Écris-nous plus bas, on te répondra.</div>
+  <div class="faq" id="faq">
+    <details data-theme="Séances">
       <summary>J'utilise déjà Strava ou Garmin : à quoi sert ORKA ?</summary>
       <div>Garde-les. Strava et Garmin suivent tes séances ; ORKA les <b>relie à ce que tu manges et à ta forme</b>
       (charge d'entraînement, fatigue), pour voir par exemple si tes meilleures séances suivent les jours où tu as assez mangé
       de glucides. Tu importes tes séances depuis ta montre ou Strava, et tu notes tes repas.</div>
     </details>
-    <details>
+    <details data-theme="Forme et santé">
       <summary>Comment suivre mon cycle menstruel ?</summary>
       <div>Page <b>Forme</b> → carte « Cycle menstruel » → coche l'accord puis « Activer cette option » (facultatif, désactivé au départ).
       Note ensuite le début de tes règles avec « Mes règles ont commencé » : dès deux débuts notés, l'appli calcule la durée moyenne
@@ -54,71 +62,71 @@
       grossesse ou ménopause : choisis-le dans les réglages de la carte, l'appli n'invente pas de phases. Ces informations ne sont
       montrées à personne d'autre, ne sont pas un avis médical ni une méthode de contraception, et s'effacent d'un coup en désactivant l'option.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Je ne fais pas les trois sports : comment n'afficher que les miens ?</summary>
       <div>Page <b>Profil</b> → <b>Paramètres</b> → « Mes sports » : coche les sports que tu pratiques (natation, vélo,
       course à pied, musculation). L'appli n'affiche plus que ceux-là, et les imports (Strava, montre, fichiers)
       ignorent les autres. Tes séances déjà enregistrées sont gardées : recoche un sport pour les revoir.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Comment importer une séance de ma montre ?</summary>
       <div>Page <b>Séances</b> → « Importer des séances », puis glisse tes fichiers dans la zone ou touche « Sélectionner des fichiers ».
       Formats acceptés : <b>.fit</b> (Garmin, Coros, Polar, Suunto, Wahoo), <b>.gpx</b> et <b>.tcx</b>
       (exports Strava, Garmin Connect…). Tu peux aussi saisir une séance à la main avec « + Nouvelle séance ».</div>
     </details>
-    <details>
+    <details data-theme="Nutrition">
       <summary>Comment noter un repas rapidement ?</summary>
       <div>Page <b>Nutrition</b> → « + Ajouter un repas ». Pour un plat (pâtes carbonara, burger, couscous…), écris-le
       dans la description : plus de 300 aliments et plats sont reconnus et les macros se remplissent seules.
       Pour un produit du commerce, cherche-le par son nom ou <b>scanne son code-barres</b> (base Open Food Facts).
       Les favoris et « Reprendre les repas de la veille » évitent de tout ressaisir.</div>
     </details>
-    <details>
+    <details data-theme="Nutrition">
       <summary>Régler mes objectifs de protéines, glucides et lipides</summary>
       <div>Page <b>Nutrition</b> → carte « Objectifs du jour » → « Régler ». Chaque objectif est en grammes par kilo, pour un jour de repos.
       Les trois ensemble couvrent ton besoin de repos (métabolisme de base selon ton poids, ta taille et ton âge, × ton niveau d'activité, réglé dans le bilan d'énergie).
       Quand tu en bouges un, un autre compense. Les jours de sport, les trois montent ensemble avec les calories de la séance, et ils suivent aussi si tu règles ton besoin du jour à la main.
       Sous chaque jauge, tu vois sa part dans les calories avec un repère courant.</div>
     </details>
-    <details>
+    <details data-theme="Nutrition">
       <summary>Noter mes ravitaillements pendant une séance</summary>
       <div>Page <b>Nutrition</b> → « + Ajouter un ravitaillement » : choisis un produit (gels, boissons, barres…), la quantité et la séance concernée.
       ORKA compte les glucides (et le sodium quand il est connu), les glucides par heure, et les ajoute aux totaux du jour avec ton eau.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Suivre mes séances de musculation</summary>
       <div>Coche « Musculation » dans Profil → Paramètres → « Mes sports », puis « + Nouvelle séance ». Ajoute tes exercices, séries, répétitions et charges
       (ou le temps pour un gainage). Tu peux reprendre une séance déjà faite avec un modèle. La page <b>Sports</b> montre tes records, ta progression et la carte du corps.</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>Recevoir des rappels sur mon téléphone</summary>
       <div>Ils sont désactivés au départ. Profil → Paramètres → « Rappels » : active ceux que tu veux (séances prévues, repas du soir, course dans 7 jours,
       ressenti, équipement, résumé du mois) et choisis l'heure. Les messages ne contiennent aucune donnée de santé. Sur iPhone, il faut d'abord installer ORKA sur l'écran d'accueil.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Résumé du mois et comparaison de deux mois</summary>
       <div>Au début de chaque mois, ORKA te montre le résumé du mois écoulé. Tu peux le revoir avec « Résumé du mois » dans le calendrier du Dashboard,
       ou dans la liste des mois de Profil, où tu peux aussi <b>comparer deux mois</b>.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Planifier mes séances</summary>
       <div>Sur le <b>Dashboard</b>, clique sur un jour du calendrier (ou sur « Planifier une séance ») : choisis le sport, une distance et/ou une durée,
       et des notes si tu veux. Quand tu fais une séance de ce sport ce jour-là (import, Strava ou saisie), elle est reconnue toute seule :
       « Réalisée » si tu as atteint l'objectif, « En partie » sinon. Les séances prévues apparaissent en cercle sur le calendrier.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Récupérer tout mon historique Strava</summary>
       <div>Demande ton archive sur strava.com : ta photo → <b>Paramètres</b> → <b>Mon compte</b> → <b>Télécharger ou supprimer votre compte</b>
       → <b>Demander une archive</b> (ton compte n'est pas supprimé). Strava t'envoie un lien par e-mail. Ensuite, page <b>Séances</b> →
       « Choisir l'archive (.zip) », sans la décompresser. Seul le résumé de tes activités est lu, et les séances déjà présentes ne sont pas ajoutées en double.</div>
     </details>
-    <details>
+    <details data-theme="Forme et santé">
       <summary>Pourquoi noter mon ressenti après une séance ?</summary>
       <div>Le ressenti (les 5 visages) permet de comparer tes séances avec ta nutrition dans la page <b>Forme</b>
       (« Nutrition et performance »). Il est demandé juste après un import, et un rappel s'affiche sur la page
       Séances pour les séances récentes sans ressenti.</div>
     </details>
-    <details>
+    <details data-theme="Séances">
       <summary>Suivre l'usure de mes chaussures ou de mon vélo</summary>
       <div>Page <b>Profil</b> → carte « Équipement » → « + Ajouter ». Choisis le sport, donne un nom, la date de <b>première utilisation</b>
       et, si tu veux, un <b>seuil d'alerte</b> en km (700 km proposé pour des chaussures). ORKA compte les km, les sorties et les heures
@@ -126,7 +134,7 @@
       Quand tu ajoutes une nouvelle paire, l'ancienne s'arrête la veille et tes séances suivantes vont sur la nouvelle.
       Le Dashboard te prévient quand un seuil est proche ou atteint.</div>
     </details>
-    <details>
+    <details data-theme="Forme et santé">
       <summary>Je suis blessé·e, malade, enceinte ou je reprends le sport</summary>
       <div>Page <b>Forme</b> → carte « Blessures, maladie et reprise ». C'est une option : elle demande ton accord à part, car ce sont
       des informations de santé. Note la période (blessure avec la zone du corps, maladie, grossesse, après l'accouchement, arrêt) et,
@@ -134,24 +142,24 @@
       ta progression semaine après semaine. Pour une blessure, une case « Douleur (0 à 10) » apparaît sur tes séances.
       Tu peux tout effacer à tout moment (Profil → Paramètres). Ce n'est pas un avis médical : pour reprendre, demande conseil à un professionnel de santé.</div>
     </details>
-    <details>
+    <details data-theme="Nutrition">
       <summary>« Nutrition et performance » n'affiche rien</summary>
       <div>Il faut assez de séances qui ont <b>à la fois</b> une nutrition saisie (repas avec glucides, ou hydratation)
       et un résultat (ressenti, ou distance et durée). La carte indique ce qu'il manque et combien de séances il faut.
       Astuce : dans <b>Nutrition</b>, « Reprendre les repas de la veille » et les favoris (étoile) rendent la saisie très rapide.</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>J'ai oublié mon mot de passe</summary>
       <div>Sur la page de connexion, saisis ton adresse e-mail puis clique sur <b>« Mot de passe oublié ? »</b>.
       Tu recevras un lien pour en choisir un nouveau (regarde dans les spams). Si tu te connectes avec Google,
       pas de mot de passe ORKA : utilise « Continuer avec Google ».</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>Mes données sont-elles sur tous mes appareils ?</summary>
       <div>Oui : tes données sont enregistrées dans ton compte. Connecte-toi avec le même compte sur ton téléphone et
       ton ordinateur. Si une page semble vide ou ancienne, <b>recharge la page</b> (ou ferme et rouvre l'appli).</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>Installer ORKA sur mon téléphone</summary>
       <div><b>iPhone</b> : ouvre le site dans Safari → bouton Partager → « Sur l'écran d'accueil ».
       <b>Android</b> : ouvre le site dans Chrome → menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »).
@@ -159,13 +167,13 @@
       en haut de la page, tire vers le bas puis relâche.
       <b>Mode clair</b> : Profil → Paramètres → « Apparence » → Clair (ou « Comme le téléphone »).</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>Exporter ou supprimer mes données</summary>
       <div>Page <b>Profil</b> → <b>Paramètres</b> → « Données et confidentialité » : exporter toutes tes données, les effacer
       (le compte reste ouvert) ou supprimer ton compte définitivement.
       Voir aussi la <a href="confidentialite.html">politique de confidentialité</a>.</div>
     </details>
-    <details>
+    <details data-theme="Compte et appli">
       <summary>ORKA peut-il me conseiller sur mon entraînement ou mon alimentation ?</summary>
       <div>Non. ORKA affiche et compare <b>tes propres données</b> (statistiques descriptives), mais ne donne
       ni avis médical ni conseil nutritionnel. Pour cela, adresse-toi à un professionnel de santé ou à un nutritionniste.</div>
@@ -243,6 +251,32 @@ function copyAddress(btn) {
   if (navigator.clipboard) navigator.clipboard.writeText(SUPPORT_EMAIL).then(done, () => prompt('Adresse e-mail :', SUPPORT_EMAIL));
   else prompt('Adresse e-mail :', SUPPORT_EMAIL);
 }
+</script>
+<script>
+// Recherche : mots tapés (sans accents ni majuscules) + thème choisi ; les réponses qui correspondent restent affichées
+(function () {
+  var box = document.getElementById('faqSearch'), items = [].slice.call(document.querySelectorAll('#faq details')),
+      chips = [].slice.call(document.querySelectorAll('#faqChips .chip')), none = document.getElementById('faqNone'), theme = '';
+  function norm(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  var texts = items.map(function (d) { return norm(d.textContent); });
+  function apply() {
+    var words = norm(box.value).split(/\s+/).filter(Boolean), shown = 0;
+    items.forEach(function (d, i) {
+      var ok = (!theme || d.dataset.theme === theme) && words.every(function (w) { return texts[i].indexOf(w) >= 0; });
+      d.hidden = !ok; if (ok) shown++;
+      if (words.length && ok && shown <= 3) d.open = true; else if (!words.length) d.open = false;
+    });
+    none.hidden = shown > 0;
+  }
+  box.addEventListener('input', apply);
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      theme = theme === c.dataset.chip ? '' : c.dataset.chip;
+      chips.forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.chip === theme ? 'true' : 'false'); });
+      apply();
+    });
+  });
+})();
 </script>
 </body>
 </html>

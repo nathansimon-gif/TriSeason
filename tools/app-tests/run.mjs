@@ -525,6 +525,26 @@ async function main() {
     if (top !== 0) throw new Error('fenêtre rouverte à ' + top);
   });
 
+  await test('Nutrition : un objectif se tape à la main (virgule, 2 décimales) et les autres bougent aussi', async () => {
+    const data = sampleData();
+    data.profile = { ...data.profile, age: 30, height: 175, sex: 'h' };
+    data.nutrition = { meals: [], hydration: {}, fuel: [], macroGoals: { prot: 1.6, carbs: 5, fat: 1 } };
+    const v = await newUser({ data, ctxOpts: { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true } });
+    const p = v.page;
+    await p.goto(`${BASE}/nutrition.html`); await p.waitForTimeout(800);
+    await p.click('#macroGoalsCard >> text=Régler');
+    const before = await p.evaluate(() => ({ fat: document.getElementById('mg_fat_num').value, carbs: document.getElementById('mg_carbs_num').value }));
+    await p.fill('#mg_prot_num', '1,65');
+    const typed = await p.evaluate(() => ({ prot: document.getElementById('mg_prot_num').value, fat: document.getElementById('mg_fat_num').value, carbs: document.getElementById('mg_carbs_num').value, pct: document.getElementById('mg_prot_pct').textContent }));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+    await p.evaluate(() => document.getElementById('mg_prot_num').blur());
+    const blurred = await p.inputValue('#mg_prot_num');
+    await p.click('#macroGoalsModal >> text=Enregistrer');
+    const saved = await p.evaluate(() => TS.getData().nutrition.macroGoals);
+    assert(before.fat === '1,00' && typed.prot === '1,65' && typed.fat !== before.fat && typed.carbs === before.carbs && /% des calories/.test(typed.pct) && blurred === '1,65' && saved.prot === 1.65, JSON.stringify({ before, typed, blurred, saved }));
+    await v.ctx.close();
+  });
+
   await test('Nutrition : les objectifs compensent un seul autre objectif et restent calés sur le besoin du jour (métabolisme × activité + séances)', async () => {
     const data = sampleData();
     data.profile = { ...data.profile, age: 30, height: 175, sex: 'h' };
@@ -785,8 +805,8 @@ async function main() {
     await p.click('#macroGoalsCard >> text=Régler');
     const slide = (k, val) => p.evaluate(([k, val]) => { const el = document.getElementById('mg_' + k); el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); }, [k, val]);
     await slide('prot', 1.6); await slide('carbs', 6); await slide('fat', 1); await slide('na', 40);
-    const jauges = await p.evaluate(() => ({ carbs: document.getElementById('mg_carbs_val').textContent + ' | ' + document.getElementById('mg_carbs_day').textContent,
-      na: document.getElementById('mg_na_val').textContent + ' | ' + document.getElementById('mg_na_day').textContent.replace(/\s+/g, ' '), fatOff: (() => { const e = document.getElementById('mg_fat'); e.value = 0; e.dispatchEvent(new Event('input')); const t = document.getElementById('mg_fat_val').textContent; e.value = 1; e.dispatchEvent(new Event('input')); return t; })() }));
+    const jauges = await p.evaluate(() => ({ carbs: (e => e.firstElementChild.value + ' ' + e.textContent)(document.getElementById('mg_carbs_val')) + ' | ' + document.getElementById('mg_carbs_day').textContent,
+      na: (e => e.firstElementChild.value + ' ' + e.textContent)(document.getElementById('mg_na_val')) + ' | ' + document.getElementById('mg_na_day').textContent.replace(/\s+/g, ' '), fatOff: (() => { const e = document.getElementById('mg_fat'); e.value = 0; e.dispatchEvent(new Event('input')); const t = document.getElementById('mg_fat_num').value || 'Pas suivi'; e.value = 1; e.dispatchEvent(new Event('input')); return t; })() }));
     await p.click('#macroGoalsModal >> text=Enregistrer');
     const r = await p.evaluate((d) => {
       const out = { saved: TS.getData().nutrition.macroGoals, sport: TS.macroTargets(d.t), rest: TS.macroTargets(d.r), nokcal: TS.macroTargets(d.n),
@@ -795,7 +815,7 @@ async function main() {
       currentDay = d.n; renderMacroGoals(); out.nokcalText = document.getElementById('macroGoalsBody').textContent.replace(/\s+/g, ' ');
       const old = TS.getData(); old.nutrition.macroGoals = { train: { prot: 2, carbs: 6, fat: 1 }, rest: { prot: 1.6 }, sodium: 3000 }; TS.saveData(old);
       out.migrated = TS.macroGoals(); out.legacyNa = TS.macroTargets(d.r).sodium;
-      openMacroGoals(); out.legacySlider = document.getElementById('mg_na').value + ' | ' + document.getElementById('mg_na_val').textContent;
+      openMacroGoals(); out.legacySlider = document.getElementById('mg_na').value + ' | ' + (e => e.firstElementChild.value + ' ' + e.textContent)(document.getElementById('mg_na_val'));
       return out;
     }, { t: day(-1), r: day(0), n: day(-2) });
     assert(!v.errors.length, v.errors[0]);
