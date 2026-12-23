@@ -59,10 +59,10 @@
   --yellow:    #f0b941;
   --purple:    #a48be0;
 
-  --r:    6px;
-  --r-sm: 4px;
+  --r:    18px;
+  --r-sm: 10px;
   --radius-sm: var(--r-sm);
-  --r-lg: 8px;
+  --r-lg: 24px;
   --nav-h: 54px;
   /* Hauteur de la barre d'état (heure, batterie) quand l'appli est installée sur l'écran d'accueil */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -205,13 +205,13 @@ input, select, textarea { font-family: var(--font); }
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;   /* plus de filet : la carte se détache du fond par sa teinte */
   border-radius: var(--r);
-  padding: 20px;
+  padding: 22px;
 }
-.card--lg { padding: 24px; }
+.card--lg { padding: 26px; }
 .card__title {
-  font-size: 13px; font-weight: 600; color: var(--text);
+  font-size: 14px; font-weight: 600; color: var(--text);
   margin-bottom: 16px;
   display: flex; align-items: center; gap: 8px;
 }
@@ -220,9 +220,9 @@ input, select, textarea { font-family: var(--font); }
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .kpi {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--r);
-  padding: 16px;
+  padding: 18px;
   position: relative; overflow: hidden;
   cursor: default;
 }
@@ -240,7 +240,7 @@ input, select, textarea { font-family: var(--font); }
 }
 .kpi__label { font-size: 12px; color: var(--text-2); margin-bottom: 8px; font-weight: 500; }
 .kpi__emoji { display: none; }
-.kpi__value { font-size: 26px; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+.kpi__value { font-size: 30px; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
 .kpi__unit  { font-size: 13px; color: var(--text-2); font-weight: 400; margin-left: 2px; }
 .kpi__sub   { font-size: 11px; color: var(--text-3); margin-top: 4px; }
 
@@ -528,7 +528,7 @@ input::-webkit-calendar-picker-indicator:hover { opacity: 1; }
 }
 .modal-overlay.open { opacity: 1; pointer-events: all; }
 .modal {
-  background: var(--surface); border: 1px solid var(--border2);
+  background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--r-lg); padding: 24px; width: 100%; max-width: 520px;
   max-height: min(92vh, 100%); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   transform: translateY(4px); transition: transform .15s;
@@ -667,7 +667,7 @@ tbody tr:hover td { background: var(--surface2); }
   .page-header h1 { font-size: 20px; }
 }
 @media (max-width: 480px) {
-  .kpi__value { font-size: 22px; }
+  .kpi__value { font-size: 26px; }
   .modal { padding: 18px; }
   .sport-tab { font-size: 12px; padding: 9px 6px; gap: 6px; }
   /* Les champs en duo (ex: date + sport) passent sur une seule colonne :

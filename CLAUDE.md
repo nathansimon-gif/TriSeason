@@ -296,7 +296,7 @@ HTML par écran, chacune avec son `<style>` et son `<script>` en ligne.
 4. **Design** : pro mais coloré sans excès. Fond ardoise légèrement bleuté,
    IBM Plex, accent citron vert (`--accent`) pour les boutons principaux et
    l'élément actif, couleurs de sport vives (natation bleu, vélo orange, course
-   framboise) en touches : barres, fonds teintés `--*-dim`. Pas de dégradés,
+   framboise) en touches : barres, fonds teintés `--*-dim`. Coins arrondis (`--r` 18 px, `--r-sm` 10 px, `--r-lg` 24 px), cartes sans filet. Pas de dégradés,
    de halos ni d'emojis décoratifs. **Lisibilité** : une carte = un titre + le chiffre ou le
    graphique, une phrase de plus au maximum ; les explications (méthode, limites, « pas un avis ») vont dans
    un « ? » (`<span class="tip-icon" data-tip="…">?</span>`, s'ouvre au toucher et au clavier : `initTooltips`) ;
