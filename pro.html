@@ -306,7 +306,7 @@ async function planPage(c) {
   return head('Plan et notes', 'La semaine de ' + clientName(c) + ' et une note pour toi.')
     + `<div class="card"><div class="card__title">Semaine de ${esc(clientName(c))}</div>
     <div class="pro-week">${days.map(x => `<div class="pro-day"><small>${esc(x.name)}</small>${c.cats.sessions ? (x.ss.length ? x.ss.map(s => esc(sportName(s.sport)) + ' ' + TS.formatHours(s.duration || 0)).join('<br>') : 'Repos') : '—'}</div>`).join('')}</div>
-    <textarea id="proNote" class="input" rows="4" style="width:100%;margin-bottom:10px" placeholder="Une note sur cette personne (par exemple : repas riche en glucides la veille des sorties longues)">${esc(note)}</textarea>
+    <textarea id="proNote" class="form-textarea" rows="4" style="width:100%;margin-bottom:10px" placeholder="Une note sur cette personne (par exemple : repas riche en glucides la veille des sorties longues)">${esc(note)}</textarea>
     <button type="button" class="btn btn--sm" id="proNoteSave" data-cid="${esc(c.id)}">Enregistrer la note</button>
     <p class="pro-note" style="margin-top:10px">Pour l’instant, la note est gardée pour toi seulement : la personne ne la voit pas. Ce n’est pas un avis médical.</p></div>`;
 }
