@@ -631,15 +631,15 @@ async function main() {
     if (!/ABCD 2345/.test(code)) throw new Error('code du pro : ' + code);
     const list = await p.textContent('#proClients');
     if (!/Léa/.test(list) || !/Dernière séance/.test(list) || !/Repas notés/.test(list)) throw new Error('liste des clients : ' + list);
+    if (process.env.SHOT_LIST) await p.screenshot({ path: process.env.SHOT_LIST, fullPage: true });
     await p.click('[data-open="client1"]'); await p.waitForTimeout(800);
     let body = await p.textContent('#pcBody');
     if (!/séances en 4 semaines/.test(body) || !/Course/.test(body)) throw new Error('fiche, séances : ' + body.slice(0, 300));
     if (/genou|douleur/.test(body)) throw new Error('santé visible par le pro');
-    await p.click('[data-tab="nutrition"]'); await p.waitForTimeout(300);
-    body = await p.textContent('#pcBody');
     if (!/Riz et poulet/.test(body) || !/650 kcal/.test(body)) throw new Error('fiche, nutrition : ' + body.slice(0, 300));
-    await p.click('[data-tab="forme"]'); await p.waitForTimeout(500);
     if (!(await p.locator('#pfChart').count()) || !/Fraîcheur/.test(await p.textContent('#pfTiles'))) throw new Error('fiche, forme');
+    if (!/Ce que cette personne partage/.test(body) || !/jamais partagées/.test(body) || !/Repères de la semaine/.test(body)) throw new Error('fiche, partage et repères : ' + body.slice(0, 300));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: true });
     // le pro retire le client : le lien et la ligne de sa liste disparaissent
     await p.click('[data-remove="client1"]'); await p.waitForTimeout(900);
     const st2 = await fb();
