@@ -18,23 +18,43 @@
   <link rel="stylesheet" href="style.css?v=20261226">
   <script src="vendor/chart.umd.min.js"></script>
   <style>
-    .pro-client { display:block; width:100%; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:14px 16px; color:inherit; font:inherit; cursor:pointer; }
-    .pro-client:hover { border-color:var(--border2); }
-    .pro-client__top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
-    .pro-client__name { font-size:16px; font-weight:600; }
-    .pro-client__meta { font-size:12px; color:var(--text-2); margin-top:6px; line-height:1.6; }
+    /* Maquette « Mes suivis » / fiche : cartes douces (coins arrondis, sans filet), lignes libellé + valeur, pastilles */
+    .pro-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+    .pro-client { display:block; width:100%; text-align:left; background:var(--surface); border:1px solid transparent; border-radius:var(--r); padding:18px 18px 14px; color:inherit; font:inherit; cursor:pointer; }
+    .pro-client:hover { background:var(--surface2); }
+    .pro-client__top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+    .pro-client__name { font-size:17px; font-weight:600; }
+    .pro-pill { font-size:12px; color:var(--text-2); background:var(--surface2); border-radius:999px; padding:2px 10px; }
     .pro-alert { color:var(--run); font-weight:600; }
     .pro-code { font-size:26px; font-weight:600; letter-spacing:.14em; font-family:'IBM Plex Mono', monospace; }
-    .pro-tabs { display:flex; gap:6px; margin:14px 0; flex-wrap:wrap; }
-    .pro-tabs .btn.active, .pro-tabs .btn.active:hover { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
-    .pro-row { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); font-size:13px; align-items:baseline; }
+    .pro-row { display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-bottom:1px solid var(--border); font-size:13px; align-items:baseline; }
     .pro-row:last-child { border-bottom:0; }
-    .pro-row small { color:var(--text-2); }
-    .pro-tiles { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-bottom:12px; }
-    .pro-tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px; }
-    .pro-tile b { display:block; font-size:20px; font-weight:600; letter-spacing:-.02em; }
+    .pro-row > span:first-child { color:var(--text-2); }
+    .pro-row > span:last-child { text-align:right; font-weight:600; }
+    .pro-row small { color:var(--text-2); font-weight:400; }
+    .pro-tiles { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+    .pro-tile { background:var(--surface); border-radius:var(--r); padding:14px 10px; text-align:center; }
+    .pro-tile b { display:block; font-size:28px; font-weight:600; letter-spacing:-.02em; font-family:'IBM Plex Mono', monospace; }
     .pro-tile span { font-size:12px; color:var(--text-2); }
     .pro-note { font-size:12px; color:var(--text-2); line-height:1.5; }
+    .pro-tabs { display:flex; gap:6px; margin:0 0 18px; flex-wrap:wrap; }
+    .pro-tabs a { padding:7px 14px; border-radius:999px; background:var(--surface); color:var(--text-2); font-size:13px; text-decoration:none; border:1px solid transparent; }
+    .pro-tabs a.active { background:var(--accent); color:var(--accent-ink); font-weight:600; }
+    .pro-week { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+    .pro-day { background:var(--surface2); border-radius:var(--r-sm); padding:10px 4px; text-align:center; font-size:13px; }
+    .pro-day small { display:block; color:var(--text-2); margin-bottom:4px; }
+    @media (max-width:640px) { .pro-week { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .pro-sect { margin-bottom:12px; }
+    .pro-two { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; margin-bottom:12px; }
+    .pro-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .pro-table th { text-align:left; font-weight:500; font-size:12px; color:var(--text-2); padding:0 8px 8px 0; }
+    .pro-table td { padding:9px 8px 9px 0; border-top:1px solid var(--border); vertical-align:top; }
+    .pro-sw { display:inline-block; width:38px; height:22px; border-radius:11px; background:var(--surface3); position:relative; flex:none; }
+    .pro-sw::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:var(--text-3); }
+    .pro-sw--on { background:var(--accent); }
+    .pro-sw--on::after { left:19px; background:var(--accent-ink); }
+    .pro-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--text-2); margin-bottom:8px; }
+    .pro-legend i { display:inline-block; width:14px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; }
   </style>
 </head>
 <body>
@@ -65,29 +85,8 @@
   </div>
 
   <div id="proMain" hidden>
-    <!-- Liste des clients -->
-    <div id="proList">
-      <div class="page-header" style="margin-bottom:16px">
-        <h1>Espace pro</h1>
-        <p>Les personnes qui partagent leurs données avec toi, en lecture seule</p>
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="card__title">Ton code <span class="tip-icon" data-tip="Donne ce code à tes clients : ils le saisissent dans Profil → Paramètres et choisissent ce qu'ils partagent avec toi. Tu peux le changer à tout moment : les clients déjà liés restent liés.">?</span></div>
-        <div id="proCode" class="pro-code" style="margin:6px 0 10px">…</div>
-        <button type="button" class="btn btn--ghost btn--sm" id="proNewCode">Créer un nouveau code</button>
-      </div>
-      <div class="card__title" style="margin:18px 2px 10px">Tes clients</div>
-      <div id="proClients" class="stack"><div class="pro-note">Chargement…</div></div>
-      <p class="pro-note" style="margin-top:14px">Tu vois seulement ce que chaque client a choisi de partager (jamais ses blessures, son cycle ni ses notes). Ces données ne sont pas gardées sur ton appareil. Le client peut arrêter le partage à tout moment ; tu peux aussi retirer un client de ta liste, ce qui coupe ton accès.</p>
-    </div>
-
-    <!-- Fiche d'un client -->
-    <div id="proClient" hidden>
-      <p style="margin:0 0 12px"><a href="#" id="proBack" style="color:var(--accent);font-size:13px">← Mes clients</a></p>
-      <div class="page-header" style="margin-bottom:6px"><h1 id="pcName"></h1><p id="pcSub"></p></div>
-      <div class="pro-tabs" id="pcTabs" role="tablist"></div>
-      <div id="pcBody"></div>
-    </div>
+    <div class="pro-tabs" id="proTabs" role="tablist"></div>
+    <div id="proPage"></div>
   </div>
 
 </div></div>
@@ -153,6 +152,23 @@ document.addEventListener('click', async e => {
   e.target.disabled = false;
 });
 
+// ── Forme : mêmes calculs que la page Forme, à partir des séances partagées (effort ressenti × durée) ──
+function computeForme(c) {
+  const daily = {}; c.sessions.forEach(s => { if (s.rpe && s.duration) daily[s.date] = (daily[s.date] || 0) + TS.calcTSS(s.duration, s.rpe); });
+  const start = c.sessions.length ? c.sessions[c.sessions.length - 1].date : dayStr(90), kc = 1 - Math.exp(-1 / 42), ka = 1 - Math.exp(-1 / 7);
+  let ctl = 0, atl = 0; const L = [], C = [], A = [], T = [];
+  for (let d = TS.parseLocalDate(start); TS.localDateStr(d) <= dayStr(0); d.setDate(d.getDate() + 1)) {
+    const k = TS.localDateStr(d), v = daily[k] || 0;
+    ctl += (v - ctl) * kc; atl += (v - atl) * ka;
+    L.push(k); C.push(Math.round(ctl * 10) / 10); A.push(Math.round(atl * 10) / 10); T.push(Math.round((ctl - atl) * 10) / 10);
+  }
+  return { L, C, A, T };
+}
+const tsbWord = t => t > 15 ? 'Très frais' : t > 5 ? 'Bonne fraîcheur' : t > -10 ? 'Charge équilibrée' : t > -25 ? 'Fatigue marquée' : 'Fatigue élevée';
+const catNames = c => [c.cats.sessions && 'séances', c.cats.nutrition && 'nutrition', c.cats.sessions && 'forme'].filter(Boolean).join(', ');
+const ageTag = c => (c.profile.age ? '<span class="pro-pill">' + esc(c.profile.age) + ' ans</span>' : '');
+const kv = (label, value) => `<div class="pro-row"><span>${label}</span><span>${value}</span></div>`;
+
 // ── Liste ──
 async function renderList() {
   const box = document.getElementById('proClients');
@@ -162,25 +178,26 @@ async function renderList() {
   if (!CLIENTS.length) { box.innerHTML = '<div class="pro-note">Aucun client pour l’instant : donne ton code à une personne qui utilise ORKA.</div>'; return; }
   box.innerHTML = CLIENTS.map(c => {
     if (!c.ok) return `<div class="pro-client" style="cursor:default"><div class="pro-client__top"><span class="pro-client__name">${esc(clientName(c))}</span></div>
-      <div class="pro-client__meta">Ce client ne partage plus ses données avec toi.</div>
-      <button type="button" class="btn btn--ghost btn--sm" style="margin-top:10px" data-remove="${esc(c.id)}">Retirer de ma liste</button></div>`;
-    const bits = [];
+      ${kv('Accès', 'Retiré par la personne')}
+      <div class="pro-note" style="margin:8px 0 10px">Ce client ne partage plus ses données avec toi.</div>
+      <button type="button" class="btn btn--ghost btn--sm" data-remove="${esc(c.id)}">Retirer de ma liste</button></div>`;
+    const rows = [];
     if (c.cats.sessions) {
       const last = c.sessions[0], week = c.sessions.filter(s => s.date >= dayStr(6));
-      bits.push(last ? `Dernière séance : ${sportName(last.sport).toLowerCase()}, ${agoText(daysAgo(last.date))}` : 'Aucune séance partagée');
-      bits.push(`${week.length} séance${week.length > 1 ? 's' : ''} cette semaine`);
+      if (c.sessions.some(s => s.rpe && s.duration)) rows.push(kv('Forme', tsbWord(computeForme(c).T.slice(-1)[0])));
+      rows.push(kv('Dernière séance', last ? `${esc(sportName(last.sport).toLowerCase())}, ${agoText(daysAgo(last.date))}` : 'Aucune séance partagée'));
+      rows.push(kv('Séances (7 j)', week.length));
     }
     if (c.cats.nutrition) {
       const n = c.nutrition, noted = new Set(n.meals.map(m => m.date));
       const days7 = [0, 1, 2, 3, 4, 5, 6].filter(i => noted.has(dayStr(i))).length;
-      const water = [0, 1, 2, 3, 4, 5, 6].map(i => TS.dayIntake(dayStr(i), dataOf(c)).water).filter(Boolean);
-      bits.push(`Repas notés : ${days7} jour${days7 > 1 ? 's' : ''} sur 7`);
-      if (water.length) bits.push(`Eau : ${num(water.reduce((a, b) => a + b, 0) / water.length / 1000, 1)} L par jour en moyenne`);
+      rows.push(kv('Repas notés (7 j)', days7 + ' / 7'));
       const lastMeal = [...noted].sort().pop();
-      if (!lastMeal || daysAgo(lastMeal) >= 3) bits.push(`<span class="pro-alert">${lastMeal ? 'N’a rien noté depuis ' + daysAgo(lastMeal) + ' jours' : 'N’a encore rien noté'}</span>`);
+      if (!lastMeal || daysAgo(lastMeal) >= 3) rows.push(kv('À regarder', `<span class="pro-alert">${lastMeal ? 'N’a rien noté depuis ' + daysAgo(lastMeal) + ' jours' : 'N’a encore rien noté'}</span>`));
     }
-    return `<button type="button" class="pro-client" data-open="${esc(c.id)}"><div class="pro-client__top"><span class="pro-client__name">${esc(clientName(c))}</span><span class="pro-note">${c.at ? 'à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : ''}</span></div>
-      <div class="pro-client__meta">${bits.join('<br>') || 'Rien de partagé'}</div></button>`;
+    return `<button type="button" class="pro-client" data-open="${esc(c.id)}"><div class="pro-client__top"><span class="pro-client__name">${esc(clientName(c))}</span>${ageTag(c)}</div>
+      ${rows.join('') || '<div class="pro-note" style="padding:8px 0">Rien de partagé</div>'}
+      <div class="pro-note" style="margin-top:8px">Partage : ${catNames(c) || 'rien'}${c.at ? ' · à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : ''}</div></button>`;
   }).join('');
 }
 async function removeClient(cid) {
@@ -192,79 +209,142 @@ async function removeClient(cid) {
   if (location.hash) location.hash = ''; else route();
 }
 
-// ── Fiche client ──
-const TABS = [['sessions', 'Séances'], ['nutrition', 'Nutrition'], ['forme', 'Forme']];
-function sessionsHtml(c) {
-  if (!c.cats.sessions) return '<div class="pro-note">Ce client ne partage pas ses séances.</div>';
-  const ss = c.sessions, w4 = ss.filter(s => s.date >= dayStr(27));
-  const hours = w4.reduce((a, s) => a + (s.duration || 0), 0);
-  const tiles = `<div class="pro-tiles"><div class="pro-tile"><b>${w4.length}</b><span>séances en 4 semaines</span></div><div class="pro-tile"><b>${TS.formatHours(hours)}</b><span>d’entraînement</span></div><div class="pro-tile"><b>${ss[0] ? agoText(daysAgo(ss[0].date)) : '—'}</b><span>dernière séance</span></div></div>`;
-  const rows = ss.slice(0, 40).map(s => `<div class="pro-row"><span>${sportDot(s.sport)}${esc(sportName(s.sport))} <small>${dayShort(s.date)}</small></span>
-    <span>${fmtDur(s.duration)}${s.distance ? ' · ' + num(s.distance, 1) + ' km' : ''}${s.rpe ? ' · effort ' + s.rpe + '/10' : ''}${s.sensation ? ' · ressenti ' + esc(TS.feelWord(s.sensation)) : ''}${s.kcal ? ' · ' + num(s.kcal) + ' kcal' : ''}</span></div>`).join('');
-  return tiles + '<div class="card">' + (rows || '<div class="pro-note">Aucune séance partagée.</div>') + '</div>';
-}
-function nutritionHtml(c) {
-  if (!c.cats.nutrition) return '<div class="pro-note">Ce client ne partage pas sa nutrition.</div>';
-  const d = dataOf(c);
-  const days = Array.from({ length: 14 }, (_, i) => dayStr(i)).map(day => ({ day, t: TS.dayIntake(day, d), meals: c.nutrition.meals.filter(m => m.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || '')) }));
-  return '<div class="stack">' + days.map(x => {
-    const t = x.t, any = t.meals || t.fuel || t.water;
-    return `<div class="card"><div class="pro-row" style="padding-top:0"><b>${dayShort(x.day)}</b><span>${any ? num(t.kcal) + ' kcal · G ' + num(t.glucides) + ' · P ' + num(t.proteines) + ' · L ' + num(t.lipides) + (t.sodium ? ' · Na ' + num(t.sodium) + ' mg' : '') + (t.water ? ' · eau ' + num(t.water / 1000, 2) + ' L' : '') : '<small>rien noté</small>'}</span></div>`
-      + x.meals.map(m => `<div class="pro-row"><span>${esc(m.time || '')} <small>${esc(m.type || '')}</small> ${esc(m.desc || '')}</span><span>${num(m.kcal || 0)} kcal</span></div>`).join('') + '</div>';
-  }).join('') + '</div>';
-}
+// ── Fiche client : tout sur une page, comme la maquette ──
+const FEEL_COLOR = v => v <= 2 ? 'var(--run)' : v === 3 ? 'var(--yellow)' : 'var(--accent)';
 function formeHtml(c) {
-  if (!c.cats.sessions) return '<div class="pro-note">La forme se calcule avec les séances : ce client ne les partage pas.</div>';
-  return `<div class="pro-tiles" id="pfTiles"></div><div class="card"><div class="card__title">Condition, fatigue et fraîcheur <span class="tip-icon" data-tip="Calculées comme dans l'appli à partir de l'effort ressenti de chaque séance : condition de fond (6 semaines), fatigue (1 semaine), fraîcheur = condition moins fatigue. Une séance sans effort noté n'est pas comptée.">?</span></div><div style="position:relative;height:240px"><canvas id="pfChart"></canvas></div></div>`;
+  if (!c.cats.sessions) return '';
+  return `<div class="pro-tiles" id="pfTiles"></div><div class="card pro-sect"><div class="card__title">Forme sur 8 semaines <span class="tip-icon" data-tip="Calculées comme dans l'appli à partir de l'effort ressenti et de la durée des séances partagées. Une séance sans effort noté ne compte pas.">?</span></div>
+    <div class="pro-legend"><span><i style="background:#2fb8a6"></i>Condition de fond</span><span><i style="background:#dc3d6a"></i>Fatigue</span><span><i style="background:#b9ec4a"></i>Fraîcheur</span></div>
+    <div style="height:220px"><canvas id="pfChart"></canvas></div></div>`;
 }
 function drawForme(c) {
-  const daily = {}; c.sessions.forEach(s => { if (s.rpe && s.duration) daily[s.date] = (daily[s.date] || 0) + TS.calcTSS(s.duration, s.rpe); });
-  const start = c.sessions.length ? c.sessions[c.sessions.length - 1].date : dayStr(90), kc = 1 - Math.exp(-1 / 42), ka = 1 - Math.exp(-1 / 7);
-  let ctl = 0, atl = 0; const L = [], C = [], A = [], T = [];
-  for (let d = TS.parseLocalDate(start); TS.localDateStr(d) <= dayStr(0); d.setDate(d.getDate() + 1)) {
-    const k = TS.localDateStr(d), v = daily[k] || 0;
-    ctl += (v - ctl) * kc; atl += (v - atl) * ka;
-    L.push(k); C.push(Math.round(ctl * 10) / 10); A.push(Math.round(atl * 10) / 10); T.push(Math.round((ctl - atl) * 10) / 10);
-  }
-  const keep = Math.min(L.length, 90), cut = L.length - keep, last = L.length - 1;
-  document.getElementById('pfTiles').innerHTML = [['Condition de fond', C[last]], ['Fatigue récente', A[last]], ['Fraîcheur', T[last]]].map(([t, v]) => `<div class="pro-tile"><b>${v == null ? '—' : num(v, 1)}</b><span>${t}</span></div>`).join('');
+  const { L, C, A, T } = computeForme(c), last = L.length - 1, keep = Math.min(L.length, 56), cut = L.length - keep;
+  document.getElementById('pfTiles').innerHTML = [['Condition de fond', C[last], '#2fb8a6'], ['Fatigue', A[last], '#dc3d6a'], ['Fraîcheur', T[last], '#b9ec4a']].map(([t, v, col]) => `<div class="pro-tile"><b style="color:${col}">${v == null ? '—' : num(v, 1)}</b><span>${t}</span></div>`).join('');
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById('pfChart'), { type: 'line',
     data: { labels: L.slice(cut).map(dayShort), datasets: [
       { label: 'Condition', data: C.slice(cut), borderColor: '#2fb8a6', borderWidth: 2, pointRadius: 0, tension: .3 },
       { label: 'Fatigue', data: A.slice(cut), borderColor: '#dc3d6a', borderWidth: 2, pointRadius: 0, tension: .3 },
       { label: 'Fraîcheur', data: T.slice(cut), borderColor: '#b9ec4a', borderWidth: 2, pointRadius: 0, tension: .3 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b95a5', boxWidth: 12 } } }, scales: { x: { ticks: { maxTicksLimit: 6, color: '#8b95a5' }, grid: { display: false } }, y: { ticks: { color: '#8b95a5' }, grid: { color: 'rgba(139,149,165,.15)' } } } } });
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, color: '#8b95a5' }, grid: { display: false } }, y: { ticks: { color: '#8b95a5' }, grid: { color: 'rgba(139,149,165,.15)' } } } } });
 }
-function openClient(c, tab) {
-  document.getElementById('pcName').textContent = clientName(c);
-  const p = c.profile, bits = [p.age ? p.age + ' ans' : '', p.height ? p.height + ' cm' : '', p.weight ? num(p.weight, 1) + ' kg' : '', c.at ? 'données à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : ''].filter(Boolean);
-  document.getElementById('pcSub').textContent = bits.join(' · ');
-  const tabs = TABS.filter(t => t[0] === 'forme' ? c.cats.sessions : c.cats[t[0]]);
-  tab = tabs.some(t => t[0] === tab) ? tab : (tabs[0] || TABS[0])[0];
-  document.getElementById('pcTabs').innerHTML = tabs.map(t => `<button type="button" class="btn btn--ghost btn--sm${t[0] === tab ? ' active' : ''}" role="tab" data-tab="${t[0]}">${t[1]}</button>`).join('')
-    + `<button type="button" class="btn btn--ghost btn--sm" style="margin-left:auto" data-remove="${esc(c.id)}">Retirer ce client</button>`;
-  document.getElementById('pcBody').innerHTML = tab === 'sessions' ? sessionsHtml(c) : tab === 'nutrition' ? nutritionHtml(c) : formeHtml(c);
-  if (tab === 'forme' && c.cats.sessions) drawForme(c);
-  if (!tabs.length) document.getElementById('pcBody').innerHTML = '<div class="pro-note">Ce client ne partage rien pour l’instant.</div>';
-  TS.initTooltips && TS.initTooltips();
+// Les 7 derniers jours : séance du jour, glucides de la veille, ressenti
+function weekHtml(c) {
+  const d = dataOf(c), body = [6, 5, 4, 3, 2, 1, 0].map(i => {
+    const day = dayStr(i), ss = c.sessions.filter(s => s.date === day), when = TS.parseLocalDate(day).toLocaleDateString('fr-FR', { weekday: 'short' });
+    const what = ss.length ? ss.map(s => esc(sportName(s.sport)) + ' ' + TS.formatHours(s.duration || 0)).join(', ') : 'Repos';
+    const carbs = c.cats.nutrition ? (() => { const t = TS.dayIntake(dayStr(i + 1), d); return t.meals || t.fuel ? num(t.glucides) + ' g' : '—'; })() : '';
+    const feel = ss.filter(s => s.sensation).map(s => `<span style="color:${FEEL_COLOR(s.sensation)}">${esc(TS.feelWord(s.sensation))}</span>`).join(', ') || '—';
+    return `<tr><td>${esc(when)}</td><td>${what}</td>${c.cats.nutrition ? '<td>' + carbs + '</td>' : ''}<td>${feel}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="card__title">Séances et nutrition (7 derniers jours)</div><table class="pro-table"><thead><tr><th>Jour</th><th>Séance</th>${c.cats.nutrition ? '<th>Glucides la veille</th>' : ''}<th>Ressenti</th></tr></thead><tbody>${body}</tbody></table>
+    <p class="pro-note" style="margin-top:10px">Chiffres tirés des saisies de la personne, sans conseil. Ce qui relie les deux est à regarder avec elle.</p></div>`;
 }
-document.addEventListener('click', e => {
-  const t = e.target.closest('[data-open],[data-tab],[data-remove]'); if (!t) return;
+function repairsHtml(c) {
+  const d = dataOf(c), rows = [];
+  if (c.cats.nutrition) {
+    const noted = new Set(c.nutrition.meals.map(m => m.date)), days7 = [0, 1, 2, 3, 4, 5, 6].filter(i => noted.has(dayStr(i))).length;
+    const water = [0, 1, 2, 3, 4, 5, 6].map(i => TS.dayIntake(dayStr(i), d).water).filter(Boolean);
+    if (water.length) rows.push(kv('Eau notée', num(water.reduce((a, b) => a + b, 0) / water.length / 1000, 1) + ' L par jour en moyenne'));
+    rows.push(kv('Repas notés', days7 + ' / 7 jours'));
+  }
+  if (c.cats.sessions) {
+    const week = c.sessions.filter(s => s.date >= dayStr(6));
+    rows.push(kv('Séances avec effort noté', week.filter(s => s.rpe).length + ' / ' + week.length));
+  }
+  return `<div class="card"><div class="card__title">Repères de la semaine</div>${rows.join('')}<p class="pro-note" style="margin-top:10px">Les options « Blessures » et « Cycle » ne figurent pas ici : elles ne sont jamais partagées.</p></div>`;
+}
+function shareHtml(c) {
+  const sw = on => `<span class="pro-sw${on ? ' pro-sw--on' : ''}" role="img" aria-label="${on ? 'partagé' : 'non partagé'}"></span>`;
+  const row = (t, sub, on) => `<div class="pro-row" style="align-items:center"><span style="color:var(--text)">${t}<br><small>${sub}</small></span>${sw(on)}</div>`;
+  return `<div class="card pro-sect"><div class="card__title">Ce que cette personne partage avec toi</div>
+    ${row('Séances (durée, distance, effort, ressenti)', c.cats.sessions ? 'Partagé' : 'Non partagé', !!c.cats.sessions)}
+    ${row('Repas et hydratation', c.cats.nutrition ? 'Partagé' : 'Non partagé', !!c.cats.nutrition)}
+    ${row('Forme (charge, fatigue)', c.cats.sessions ? 'Calculée avec les séances' : 'Demande les séances', !!c.cats.sessions)}
+    ${row('Blessures, maladie, reprise', 'Données de santé : jamais partagées', false)}
+    ${row('Cycle menstruel', 'Données de santé : jamais partagées', false)}
+    <p class="pro-note" style="margin-top:10px">C’est la personne qui choisit, et elle peut arrêter le partage d’un clic.</p></div>`;
+}
+function sessionsHtml(c) {
+  const ss = c.sessions, w4 = ss.filter(s => s.date >= dayStr(27)), hours = w4.reduce((a, s) => a + (s.duration || 0), 0);
+  const rows = ss.slice(0, 40).map(s => `<div class="pro-row"><span style="color:var(--text)">${sportDot(s.sport)}${esc(sportName(s.sport))} <small>${dayShort(s.date)}</small></span>
+    <span style="font-weight:400">${fmtDur(s.duration)}${s.distance ? ' · ' + num(s.distance, 1) + ' km' : ''}${s.rpe ? ' · effort ' + s.rpe + '/10' : ''}${s.sensation ? ' · ressenti ' + esc(TS.feelWord(s.sensation)) : ''}${s.kcal ? ' · ' + num(s.kcal) + ' kcal' : ''}</span></div>`).join('');
+  return `<div class="card pro-sect"><div class="card__title">Séances <small style="font-weight:400;color:var(--text-2)">${w4.length} séances en 4 semaines · ${TS.formatHours(hours)} d’entraînement</small></div>${rows || '<div class="pro-note">Aucune séance partagée.</div>'}</div>`;
+}
+function nutritionHtml(c) {
+  const d = dataOf(c);
+  const days = Array.from({ length: 14 }, (_, i) => dayStr(i)).map(day => ({ day, t: TS.dayIntake(day, d), meals: c.nutrition.meals.filter(m => m.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || '')) }));
+  return '<div class="card pro-sect"><div class="card__title">Nutrition au jour le jour</div>' + days.map(x => {
+    const t = x.t, any = t.meals || t.fuel || t.water;
+    return `<div class="pro-row" style="border-bottom:0;padding-bottom:2px"><b>${dayShort(x.day)}</b><span style="font-weight:400">${any ? num(t.kcal) + ' kcal · G ' + num(t.glucides) + ' · P ' + num(t.proteines) + ' · L ' + num(t.lipides) + (t.sodium ? ' · Na ' + num(t.sodium) + ' mg' : '') + (t.water ? ' · eau ' + num(t.water / 1000, 2) + ' L' : '') : '<small>rien noté</small>'}</span></div>`
+      + x.meals.map(m => `<div class="pro-row" style="padding:3px 0 3px 12px;border-bottom:0"><span>${esc(m.time || '')} <small>${esc(m.type || '')}</small> ${esc(m.desc || '')}</span><span style="font-weight:400">${num(m.kcal || 0)} kcal</span></div>`).join('')
+      + '<div style="border-bottom:1px solid var(--border);margin:6px 0"></div>';
+  }).join('') + '</div>';
+}
+let CUR = null; // client choisi (pour les pages Fiche, Partage et Plan)
+const TABS = [['', 'Mes suivis'], ['fiche', 'Fiche d’une personne'], ['partage', 'Partage et accord'], ['plan', 'Plan et notes'], ['parametres', 'Paramètres']];
+const tabHref = k => k === '' ? '#' : k === 'parametres' ? '#parametres' : CUR ? '#c=' + CUR + (k === 'fiche' ? '' : '&p=' + k) : '#';
+function drawTabs(active) {
+  document.getElementById('proTabs').innerHTML = TABS.map(t => `<a href="${tabHref(t[0])}" role="tab" class="${t[0] === active ? 'active' : ''}">${t[1]}</a>`).join('');
+}
+const head = (title, sub) => `<div class="page-header" style="margin-bottom:16px"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`;
+function fichePage(c) {
+  const p = c.profile, bits = [p.age ? p.age + ' ans' : '', p.height ? p.height + ' cm' : '', p.weight ? num(p.weight, 1) + ' kg' : ''].filter(Boolean);
+  return head(clientName(c), (bits.length ? bits.join(' · ') + ' · ' : '') + 'Données partagées avec son accord' + (c.at ? ', mises à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : '') + '.')
+    + (c.cats.sessions || c.cats.nutrition ? formeHtml(c) + '<div class="pro-two">' + (c.cats.sessions ? weekHtml(c) : '') + repairsHtml(c) + '</div>' : '<div class="pro-note pro-sect">Cette personne ne partage rien pour l’instant.</div>')
+    + (c.cats.sessions ? sessionsHtml(c) : '') + (c.cats.nutrition ? nutritionHtml(c) : '');
+}
+function partagePage(c) {
+  return head('Partage et accord', 'Ce que ' + clientName(c) + ' a choisi de partager avec toi. Rien n’est partagé par défaut, et chaque partage peut être retiré à tout moment.')
+    + shareHtml(c) + `<p class="pro-note pro-sect">Côté personne : elle voit qui a accès, à quoi, depuis quand, et peut arrêter le partage d’un clic.</p>
+    <button type="button" class="btn btn--ghost btn--sm" data-remove="${esc(c.id)}">Retirer ce client</button>`;
+}
+async function planPage(c) {
+  const mon = new Date(); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(d.getDate() + i); const k = TS.localDateStr(d); return { k, name: d.toLocaleDateString('fr-FR', { weekday: 'short' }), ss: c.sessions.filter(s => s.date === k) }; });
+  let note = ''; try { const d = await db().collection('pros').doc(ME.uid).collection('notes').doc(c.id).get(); note = d.exists ? d.data().text || '' : ''; } catch (err) { /* pas de note */ }
+  return head('Plan et notes', 'La semaine de ' + clientName(c) + ' et une note pour toi.')
+    + `<div class="card"><div class="card__title">Semaine de ${esc(clientName(c))}</div>
+    <div class="pro-week">${days.map(x => `<div class="pro-day"><small>${esc(x.name)}</small>${c.cats.sessions ? (x.ss.length ? x.ss.map(s => esc(sportName(s.sport)) + ' ' + TS.formatHours(s.duration || 0)).join('<br>') : 'Repos') : '—'}</div>`).join('')}</div>
+    <textarea id="proNote" class="input" rows="4" style="width:100%;margin-bottom:10px" placeholder="Une note sur cette personne (par exemple : repas riche en glucides la veille des sorties longues)">${esc(note)}</textarea>
+    <button type="button" class="btn btn--sm" id="proNoteSave" data-cid="${esc(c.id)}">Enregistrer la note</button>
+    <p class="pro-note" style="margin-top:10px">Pour l’instant, la note est gardée pour toi seulement : la personne ne la voit pas. Ce n’est pas un avis médical.</p></div>`;
+}
+function parametresPage() {
+  return head('Paramètres', 'Ton code et ton compte.')
+    + `<div class="card pro-sect"><div class="card__title">Ton code <span class="tip-icon" data-tip="Donne ce code à tes clients : ils le saisissent dans Profil → Paramètres et choisissent ce qu'ils partagent avec toi. Tu peux le changer à tout moment : les clients déjà liés restent liés.">?</span></div>
+      <div id="proCode" class="pro-code" style="margin:6px 0 10px">…</div>
+      <button type="button" class="btn btn--ghost btn--sm" id="proNewCode">Créer un nouveau code</button></div>
+    <div class="card pro-sect"><div class="card__title">Confidentialité</div>
+      ${kv('Ce que tu vois', 'Seulement ce que chaque personne partage')}${kv('Blessures, cycle, notes, douleur', 'Jamais visibles')}${kv('Données sur ton appareil', 'Aucune gardée')}
+      <p class="pro-note" style="margin-top:10px">Chaque personne peut arrêter le partage à tout moment ; tu peux aussi retirer un client de ta liste, ce qui coupe ton accès.</p></div>
+    <div class="card"><div class="card__title">Ton compte</div>${kv('Mon espace personnel', '<a href="index.html" style="color:var(--accent)">Ouvrir</a>')}${kv('Aide', '<a href="aide.html?depuis=pro.html" style="color:var(--accent)">Ouvrir</a>')}</div>`;
+}
+function listPage() {
+  return head('Mes suivis', 'Les personnes qui t’ont donné accès, en lecture seule. Ce qu’elles n’ont pas partagé n’apparaît pas.')
+    + '<div id="proClients" class="pro-grid"><div class="pro-note">Chargement…</div></div>';
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-open],[data-remove],#proNoteSave'); if (!t) return;
   if (t.dataset.open) location.hash = 'c=' + t.dataset.open;
-  else if (t.dataset.tab) { const c = CLIENTS.find(x => '#c=' + x.id === location.hash); if (c) openClient(c, t.dataset.tab); }
   else if (t.dataset.remove) removeClient(t.dataset.remove);
+  else try { await db().collection('pros').doc(ME.uid).collection('notes').doc(t.dataset.cid).set({ text: document.getElementById('proNote').value.trim(), at: Date.now() }); TS.toast('Note enregistrée'); } catch (err) { TS.toast('Note pas enregistrée : ' + (err.message || 'erreur')); }
 });
-document.getElementById('proBack').addEventListener('click', e => { e.preventDefault(); location.hash = ''; });
 
 async function route() {
-  const m = /^#c=(.+)$/.exec(location.hash), list = document.getElementById('proList'), one = document.getElementById('proClient');
+  const h = location.hash, m = /^#c=([^&]+)(?:&p=(\w+))?$/.exec(h), box = document.getElementById('proPage');
   if (m) {
     let c = CLIENTS.find(x => x.id === m[1]);
     if (!c) { c = await loadClient(m[1]); CLIENTS.push(c); }
     if (!c.ok) { location.hash = ''; return; }
-    list.hidden = true; one.hidden = false; openClient(c, 'sessions'); window.scrollTo(0, 0);
-  } else { one.hidden = true; list.hidden = false; await renderList(); }
+    CUR = c.id; const pg = m[2] || 'fiche'; drawTabs(pg);
+    box.innerHTML = pg === 'partage' ? partagePage(c) : pg === 'plan' ? await planPage(c) : fichePage(c);
+    if (pg === 'fiche' && c.cats.sessions) drawForme(c);
+  } else if (h === '#parametres') {
+    drawTabs('parametres'); box.innerHTML = parametresPage(); showCode();
+  } else { CUR = null; drawTabs(''); box.innerHTML = listPage(); await renderList(); }
+  TS.initTooltips && TS.initTooltips();
+  window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
@@ -272,7 +352,6 @@ async function init() {
   ME = window.TS_USER;
   if (!(await TS.isPro())) { document.getElementById('proGate').hidden = false; return; }
   document.getElementById('proMain').hidden = false;
-  showCode();
   route();
 }
 if (window.TS_USER) init(); else document.addEventListener('triseason:auth-ready', init, { once: true });
