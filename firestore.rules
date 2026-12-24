@@ -10,6 +10,7 @@
 // Espace pro (prototype) :
 //  - pros/{pro}               compte pro : créé À LA MAIN par Nathan dans la console (aucune création
 //                             possible depuis l'appli) ; le pro lit le sien et peut seulement changer son champ « code »
+//  - pros/{pro}/notes/{client}    { text, at } : la note du pro sur un client, lisible et modifiable par le pro seul
 //  - proCodes/{code}          { pro, name } : le code que le pro donne à ses clients (lu en « get » par les
 //                             personnes connectées, qui doivent connaître le code ; créé et supprimé par le pro)
 //  - users/{client}/links/{pro}   le lien (créé par le client, qui choisit ce qu'il partage ; le pro le lit et peut le supprimer)
@@ -42,6 +43,9 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == clientId
                     && existsAfter(/databases/$(database)/documents/users/$(clientId)/links/$(proId));
       allow delete: if request.auth != null && (request.auth.uid == proId || request.auth.uid == clientId);
+    }
+    match /pros/{proId}/notes/{clientId} {
+      allow read, write: if request.auth != null && request.auth.uid == proId;
     }
     match /proCodes/{code} {
       allow get: if request.auth != null;

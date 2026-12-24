@@ -37,6 +37,13 @@
     .pro-tile b { display:block; font-size:28px; font-weight:600; letter-spacing:-.02em; font-family:'IBM Plex Mono', monospace; }
     .pro-tile span { font-size:12px; color:var(--text-2); }
     .pro-note { font-size:12px; color:var(--text-2); line-height:1.5; }
+    .pro-tabs { display:flex; gap:6px; margin:0 0 18px; flex-wrap:wrap; }
+    .pro-tabs a { padding:7px 14px; border-radius:999px; background:var(--surface); color:var(--text-2); font-size:13px; text-decoration:none; border:1px solid transparent; }
+    .pro-tabs a.active { background:var(--accent); color:var(--accent-ink); font-weight:600; }
+    .pro-week { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+    .pro-day { background:var(--surface2); border-radius:var(--r-sm); padding:10px 4px; text-align:center; font-size:13px; }
+    .pro-day small { display:block; color:var(--text-2); margin-bottom:4px; }
+    @media (max-width:640px) { .pro-week { grid-template-columns:repeat(2, minmax(0,1fr)); } }
     .pro-sect { margin-bottom:12px; }
     .pro-two { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; margin-bottom:12px; }
     .pro-table { width:100%; border-collapse:collapse; font-size:13px; }
@@ -78,28 +85,8 @@
   </div>
 
   <div id="proMain" hidden>
-    <!-- Liste des clients -->
-    <div id="proList">
-      <div class="page-header" style="margin-bottom:16px">
-        <h1>Mes suivis</h1>
-        <p>Les personnes qui t’ont donné accès, en lecture seule. Ce qu’elles n’ont pas partagé n’apparaît pas.</p>
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="card__title">Ton code <span class="tip-icon" data-tip="Donne ce code à tes clients : ils le saisissent dans Profil → Paramètres et choisissent ce qu'ils partagent avec toi. Tu peux le changer à tout moment : les clients déjà liés restent liés.">?</span></div>
-        <div id="proCode" class="pro-code" style="margin:6px 0 10px">…</div>
-        <button type="button" class="btn btn--ghost btn--sm" id="proNewCode">Créer un nouveau code</button>
-      </div>
-      <div class="card__title" style="margin:18px 2px 10px">Tes clients</div>
-      <div id="proClients" class="pro-grid"><div class="pro-note">Chargement…</div></div>
-      <p class="pro-note" style="margin-top:14px">Tu vois seulement ce que chaque client a choisi de partager (jamais ses blessures, son cycle ni ses notes). Ces données ne sont pas gardées sur ton appareil. Le client peut arrêter le partage à tout moment ; tu peux aussi retirer un client de ta liste, ce qui coupe ton accès.</p>
-    </div>
-
-    <!-- Fiche d'un client -->
-    <div id="proClient" hidden>
-      <p style="margin:0 0 12px"><a href="#" id="proBack" style="color:var(--accent);font-size:13px">← Mes clients</a></p>
-      <div class="page-header" style="margin-bottom:6px"><h1 id="pcName"></h1><p id="pcSub"></p></div>
-      <div id="pcBody"></div>
-    </div>
+    <div class="pro-tabs" id="proTabs" role="tablist"></div>
+    <div id="proPage"></div>
   </div>
 
 </div></div>
@@ -294,32 +281,70 @@ function nutritionHtml(c) {
       + '<div style="border-bottom:1px solid var(--border);margin:6px 0"></div>';
   }).join('') + '</div>';
 }
-function openClient(c) {
-  document.getElementById('pcName').textContent = clientName(c);
-  const p = c.profile, bits = [p.age ? p.age + ' ans' : '', p.height ? p.height + ' cm' : '', p.weight ? num(p.weight, 1) + ' kg' : ''].filter(Boolean);
-  document.getElementById('pcSub').textContent = (bits.length ? bits.join(' · ') + ' · ' : '') + 'Données partagées avec son accord' + (c.at ? ', mises à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : '') + '.';
-  document.getElementById('pcBody').innerHTML = (c.cats.sessions || c.cats.nutrition ? formeHtml(c)
-    + (c.cats.sessions ? '<div class="pro-two">' + weekHtml(c) + repairsHtml(c) + '</div>' : '<div class="pro-two">' + repairsHtml(c) + '</div>') : '<div class="pro-note pro-sect">Cette personne ne partage rien pour l’instant.</div>')
-    + shareHtml(c) + (c.cats.sessions ? sessionsHtml(c) : '') + (c.cats.nutrition ? nutritionHtml(c) : '')
-    + `<button type="button" class="btn btn--ghost btn--sm" data-remove="${esc(c.id)}">Retirer ce client</button>`;
-  if (c.cats.sessions) drawForme(c);
-  TS.initTooltips && TS.initTooltips();
+let CUR = null; // client choisi (pour les pages Fiche, Partage et Plan)
+const TABS = [['', 'Mes suivis'], ['fiche', 'Fiche d’une personne'], ['partage', 'Partage et accord'], ['plan', 'Plan et notes'], ['parametres', 'Paramètres']];
+const tabHref = k => k === '' ? '#' : k === 'parametres' ? '#parametres' : CUR ? '#c=' + CUR + (k === 'fiche' ? '' : '&p=' + k) : '#';
+function drawTabs(active) {
+  document.getElementById('proTabs').innerHTML = TABS.map(t => `<a href="${tabHref(t[0])}" role="tab" class="${t[0] === active ? 'active' : ''}">${t[1]}</a>`).join('');
 }
-document.addEventListener('click', e => {
-  const t = e.target.closest('[data-open],[data-remove]'); if (!t) return;
+const head = (title, sub) => `<div class="page-header" style="margin-bottom:16px"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`;
+function fichePage(c) {
+  const p = c.profile, bits = [p.age ? p.age + ' ans' : '', p.height ? p.height + ' cm' : '', p.weight ? num(p.weight, 1) + ' kg' : ''].filter(Boolean);
+  return head(clientName(c), (bits.length ? bits.join(' · ') + ' · ' : '') + 'Données partagées avec son accord' + (c.at ? ', mises à jour ' + agoText(daysAgo(TS.localDateStr(new Date(c.at)))) : '') + '.')
+    + (c.cats.sessions || c.cats.nutrition ? formeHtml(c) + '<div class="pro-two">' + (c.cats.sessions ? weekHtml(c) : '') + repairsHtml(c) + '</div>' : '<div class="pro-note pro-sect">Cette personne ne partage rien pour l’instant.</div>')
+    + (c.cats.sessions ? sessionsHtml(c) : '') + (c.cats.nutrition ? nutritionHtml(c) : '');
+}
+function partagePage(c) {
+  return head('Partage et accord', 'Ce que ' + clientName(c) + ' a choisi de partager avec toi. Rien n’est partagé par défaut, et chaque partage peut être retiré à tout moment.')
+    + shareHtml(c) + `<p class="pro-note pro-sect">Côté personne : elle voit qui a accès, à quoi, depuis quand, et peut arrêter le partage d’un clic.</p>
+    <button type="button" class="btn btn--ghost btn--sm" data-remove="${esc(c.id)}">Retirer ce client</button>`;
+}
+async function planPage(c) {
+  const mon = new Date(); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(d.getDate() + i); const k = TS.localDateStr(d); return { k, name: d.toLocaleDateString('fr-FR', { weekday: 'short' }), ss: c.sessions.filter(s => s.date === k) }; });
+  let note = ''; try { const d = await db().collection('pros').doc(ME.uid).collection('notes').doc(c.id).get(); note = d.exists ? d.data().text || '' : ''; } catch (err) { /* pas de note */ }
+  return head('Plan et notes', 'La semaine de ' + clientName(c) + ' et une note pour toi.')
+    + `<div class="card"><div class="card__title">Semaine de ${esc(clientName(c))}</div>
+    <div class="pro-week">${days.map(x => `<div class="pro-day"><small>${esc(x.name)}</small>${c.cats.sessions ? (x.ss.length ? x.ss.map(s => esc(sportName(s.sport)) + ' ' + TS.formatHours(s.duration || 0)).join('<br>') : 'Repos') : '—'}</div>`).join('')}</div>
+    <textarea id="proNote" class="input" rows="4" style="width:100%;margin-bottom:10px" placeholder="Une note sur cette personne (par exemple : repas riche en glucides la veille des sorties longues)">${esc(note)}</textarea>
+    <button type="button" class="btn btn--sm" id="proNoteSave" data-cid="${esc(c.id)}">Enregistrer la note</button>
+    <p class="pro-note" style="margin-top:10px">Pour l’instant, la note est gardée pour toi seulement : la personne ne la voit pas. Ce n’est pas un avis médical.</p></div>`;
+}
+function parametresPage() {
+  return head('Paramètres', 'Ton code et ton compte.')
+    + `<div class="card pro-sect"><div class="card__title">Ton code <span class="tip-icon" data-tip="Donne ce code à tes clients : ils le saisissent dans Profil → Paramètres et choisissent ce qu'ils partagent avec toi. Tu peux le changer à tout moment : les clients déjà liés restent liés.">?</span></div>
+      <div id="proCode" class="pro-code" style="margin:6px 0 10px">…</div>
+      <button type="button" class="btn btn--ghost btn--sm" id="proNewCode">Créer un nouveau code</button></div>
+    <div class="card pro-sect"><div class="card__title">Confidentialité</div>
+      ${kv('Ce que tu vois', 'Seulement ce que chaque personne partage')}${kv('Blessures, cycle, notes, douleur', 'Jamais visibles')}${kv('Données sur ton appareil', 'Aucune gardée')}
+      <p class="pro-note" style="margin-top:10px">Chaque personne peut arrêter le partage à tout moment ; tu peux aussi retirer un client de ta liste, ce qui coupe ton accès.</p></div>
+    <div class="card"><div class="card__title">Ton compte</div>${kv('Mon espace personnel', '<a href="index.html" style="color:var(--accent)">Ouvrir</a>')}${kv('Aide', '<a href="aide.html?depuis=pro.html" style="color:var(--accent)">Ouvrir</a>')}</div>`;
+}
+function listPage() {
+  return head('Mes suivis', 'Les personnes qui t’ont donné accès, en lecture seule. Ce qu’elles n’ont pas partagé n’apparaît pas.')
+    + '<div id="proClients" class="pro-grid"><div class="pro-note">Chargement…</div></div>';
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-open],[data-remove],#proNoteSave'); if (!t) return;
   if (t.dataset.open) location.hash = 'c=' + t.dataset.open;
   else if (t.dataset.remove) removeClient(t.dataset.remove);
+  else try { await db().collection('pros').doc(ME.uid).collection('notes').doc(t.dataset.cid).set({ text: document.getElementById('proNote').value.trim(), at: Date.now() }); TS.toast('Note enregistrée'); } catch (err) { TS.toast('Note pas enregistrée : ' + (err.message || 'erreur')); }
 });
-document.getElementById('proBack').addEventListener('click', e => { e.preventDefault(); location.hash = ''; });
 
 async function route() {
-  const m = /^#c=(.+)$/.exec(location.hash), list = document.getElementById('proList'), one = document.getElementById('proClient');
+  const h = location.hash, m = /^#c=([^&]+)(?:&p=(\w+))?$/.exec(h), box = document.getElementById('proPage');
   if (m) {
     let c = CLIENTS.find(x => x.id === m[1]);
     if (!c) { c = await loadClient(m[1]); CLIENTS.push(c); }
     if (!c.ok) { location.hash = ''; return; }
-    list.hidden = true; one.hidden = false; openClient(c); window.scrollTo(0, 0);
-  } else { one.hidden = true; list.hidden = false; await renderList(); }
+    CUR = c.id; const pg = m[2] || 'fiche'; drawTabs(pg);
+    box.innerHTML = pg === 'partage' ? partagePage(c) : pg === 'plan' ? await planPage(c) : fichePage(c);
+    if (pg === 'fiche' && c.cats.sessions) drawForme(c);
+  } else if (h === '#parametres') {
+    drawTabs('parametres'); box.innerHTML = parametresPage(); showCode();
+  } else { CUR = null; drawTabs(''); box.innerHTML = listPage(); await renderList(); }
+  TS.initTooltips && TS.initTooltips();
+  window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
@@ -327,7 +352,6 @@ async function init() {
   ME = window.TS_USER;
   if (!(await TS.isPro())) { document.getElementById('proGate').hidden = false; return; }
   document.getElementById('proMain').hidden = false;
-  showCode();
   route();
 }
 if (window.TS_USER) init(); else document.addEventListener('triseason:auth-ready', init, { once: true });
